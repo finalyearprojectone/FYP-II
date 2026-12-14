@@ -38,7 +38,9 @@ All auction records are interest signals only. No endpoint handles payments, esc
 - `GET/PATCH /users/me` — current user’s profile.
 - `POST /conversations/start`, `GET /conversations`, `GET /conversations/:id`, `POST /conversations/:id/messages` — account-based messaging, restricted to conversation members.
 - `POST /reports` — report exactly one project, challenge or comment.
-- Admin-only: `GET /admin/stats`, `GET /admin/projects`, `PATCH /admin/projects/:id/status`, `GET /admin/challenges`, `PATCH /admin/challenges/:id/moderation`, `PATCH /admin/comments/:id/moderation`, `GET /admin/reports`, `PATCH /admin/reports/:id/status`, `GET /users`, `PATCH /users/:id/suspension`.
+- Admin-only: `GET /admin/stats`, `GET /admin/projects`, `PATCH /admin/projects/:id/status`, `GET /admin/challenges`, `PATCH /admin/challenges/:id/moderation`, `PATCH /admin/comments/:id/moderation`, `GET /admin/reports`, `GET /admin/reports/:id`, `PATCH /admin/reports/:id/status`, `GET /users`, `GET /users/:id`, `PATCH /users/:id/suspension`.
+- The [nine dashboard totals](docs/FATIMA_BACKEND.md#api-contract) include students, buyers and a combined organization/community count. Open reports include both OPEN and REVIEWED.
+- Guest navigation can use `GET /api/proxy/auth/session?optional=1` on Next.js. A missing cookie returns uncached JSON null. Express still requires authentication for `GET /api/auth/session`.
 
 See [Fatima contracts](docs/FATIMA_BACKEND.md) for public profiles, admin detail routes, filters and message history.
 

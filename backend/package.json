@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "test": "tsx --test src/modules/fatima/tests/integration.test.mjs",
-    "dev": "tsx watch src/app.ts",
+    "dev": "tsx watch src/app.ts --local-db",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/app.js",
     "db:generate": "prisma generate",

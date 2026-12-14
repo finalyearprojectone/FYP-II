@@ -4,7 +4,7 @@ import { MessagesSquare, Send } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
-import { FormEvent, Suspense, useState } from 'react'
+import { FormEvent, Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import useSWR, { useSWRConfig } from 'swr'
 import { apiRequest } from '@/lib/api'
@@ -40,8 +40,13 @@ function Inbox() {
     isLoading,
   } = useSWR<{ data: Conversation[] }>('/conversations', () =>
     apiRequest<{ data: Conversation[] }>('/conversations'),
+    { refreshInterval: 15000 },
   )
   const activeConversationId = selectedId || inbox?.data[0]?.id || ''
+  // A newly received preview can reorder the inbox while someone is typing.
+  useEffect(() => {
+    if (!selectedId && activeConversationId) setSelectedId(activeConversationId)
+  }, [activeConversationId, selectedId])
   const path = '/conversations/' + encodeURIComponent(activeConversationId) + '?page=' + page
   type Thread = { data: ConversationDetail; pagination: { hasMore: boolean } }
   const {
@@ -49,8 +54,10 @@ function Inbox() {
     error: threadError,
     isLoading: loadingThread,
     mutate: mutateThread,
-  } = useSWR<Thread>(activeConversationId ? path : null, () => apiRequest<Thread>(path))
-  const { data: currentUser } = useSWR<{ data: { user: { id: string } } }>('/users/me', () =>
+  } = useSWR<Thread>(activeConversationId ? path : null, () => apiRequest<Thread>(path), {
+    refreshInterval: page === 1 ? 10000 : 0,
+  })
+  const { data: currentUser, error: identityError } = useSWR<{ data: { user: { id: string } } }>('/users/me', () =>
     apiRequest<{ data: { user: { id: string } } }>('/users/me'),
   )
   const selected = threadError || inboxError ? undefined : thread?.data
@@ -89,7 +96,7 @@ function Inbox() {
         </Link>
         <span className="section-kicker">Private, account-based messages</span>
         <h1>Messages</h1>
-        {inboxError && (
+        {(inboxError || identityError) && (
           <p className="status-box" role="alert">
             Sign in to view your messages.
           </p>
@@ -99,7 +106,7 @@ function Inbox() {
             Loading inbox…
           </p>
         )}
-        {!inboxError && !isLoading && !threadError && !loadingThread && inbox?.data.length === 0 && (
+        {currentUser && !identityError && !inboxError && !isLoading && !threadError && !loadingThread && inbox?.data.length === 0 && (
           <EmptyState
             kind="messages"
             title="No conversations yet"
@@ -108,7 +115,7 @@ function Inbox() {
             href="/projects"
           />
         )}
-        {!inboxError && !isLoading && (!!inbox?.data.length || !!activeConversationId) && (
+        {currentUser && !identityError && !inboxError && !isLoading && (!!inbox?.data.length || !!activeConversationId) && (
           <div className="message-layout">
             <aside className="conversation-list" aria-label="Conversations">
               {!inboxError &&
@@ -164,6 +171,10 @@ function Inbox() {
                     )}
                   </div>
                   <div className="message-list" aria-live="polite">
+                    {!selected.messages.length && (
+                      <EmptyState kind="messages" title={page === 1 ? 'Say hello' : 'No earlier messages'}
+                        description={page === 1 ? 'Send the first message to start your conversation.' : 'Return to newer messages.'} />
+                    )}
                     {selected.messages.map((message) => (
                       <article
                         className={`message-bubble${message.senderId === currentUser?.data.user.id ? ' own' : ''}`}

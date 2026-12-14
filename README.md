@@ -54,7 +54,7 @@ Edit **backend/.env** locally. The root **.env.example** is the backend template
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Mail host, port, authorized account, SMTP credential and approved sender. Use port 465 for implicit TLS or 587 with STARTTLS. |
 | `FOUNDRY_ADMIN_EMAIL` | Optional one-time promotion of an existing verified, active account |
 | `FOUNDRY_AI_MODEL`, `AI_GATEWAY_API_KEY` | Optional Gateway model override and server-side AI Gateway authentication |
-| `TEST_DATABASE_URL` | Set in the test process environment for a disposable database only |
+| `TEST_DATABASE_URL` | Optional for development. Tests and demos read the shell first, then `backend/.env`. Use a dedicated local `foundry_test` database. |
 
 Generate each secret separately with a password manager. Keep real credentials out of source files, screenshots and issue reports. Only the optional server variable `API_INTERNAL_URL` belongs in **frontend/.env.local**. It defaults to `http://127.0.0.1:4000`. Update it if Express moves, then restart Next.js.
 
@@ -71,6 +71,8 @@ The API seeds built-in categories on startup. Profile photos are stored in Postg
 
 ### Start development
 
+Start PostgreSQL before the API. On Windows, Foundry can restart a matching [existing local development cluster](docs/FATIMA_BACKEND.md#windows-development-startup) when Prisma cannot reach it. A fresh clone needs its own PostgreSQL server. If your local database lives under `node_modules`, back it up outside the dependency tree before reinstalling dependencies.
+
 Run `pnpm dev:api` in one terminal and `pnpm dev` in another, both from the root. Visit [Foundry](http://localhost:3000) and check [API health](http://localhost:4000/api/health). If a write fails, check that the address in the browser exactly matches `WEB_ORIGIN`.
 
 Register and verify your email before signing in. To bootstrap an administrator, set `FOUNDRY_ADMIN_EMAIL` to the verified address, run `pnpm --dir backend admin:promote`, then clear that setting.
@@ -86,7 +88,7 @@ Register and verify your email before signing in. To bootstrap an administrator,
 | `pnpm --dir backend test` | Run the PostgreSQL integration suite |
 | `pnpm --dir backend start` and `pnpm start` | Start both compiled applications in separate terminals |
 
-Before testing, export `TEST_DATABASE_URL` in the terminal using a private environment or secret manager. The [test suite](docs/FATIMA_BACKEND.md#verification) creates a random schema, applies migrations and leaves test data in that schema. It runs its own local SMTP receiver. Never target a shared or production database.
+Configure `TEST_DATABASE_URL` once and start the test server before running `pnpm --dir backend test`. The [testing guide](docs/FATIMA_TESTING_GUIDE.md) covers isolated migrations, the local SMTP receiver, browser automation and fictional demo accounts. See the [audit matrix](docs/FATIMA_FINAL_AUDIT.md) for verified workflows and manual checks.
 
 For deployment, configure HTTPS, set `NODE_ENV=production` on Express, configure the actual web origin and keep the API upstream private. Production session cookies require HTTPS.
 

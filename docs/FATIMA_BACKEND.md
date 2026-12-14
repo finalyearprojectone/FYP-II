@@ -4,6 +4,12 @@ Fatima owns accounts, profiles, one-to-one messages, reports and administrative 
 
 ## Local setup
 
+### Windows development startup
+
+Run `pnpm.cmd dev:api` from the repository root. The API checks the signing secret, port and database connection before category seeding and expired verification cleanup. A missing test URL does not affect startup. Check `http://127.0.0.1:4000/api/health` with the default API port. If startup fails, development logs identify the failing stage and recognized Prisma error codes without printing the connection string.
+
+On this workspace the existing Windows development database lives under `node_modules/fatima-tools/data`. Back it up outside the dependency tree before reinstalling or deleting dependencies. This directory is local and ignored by Git. When Prisma returns P1001, the dev command can start that existing cluster using its bundled pg_ctl if the saved loopback host and port match DATABASE_URL. It never initializes an empty replacement or runs migrations. PostgreSQL stays running independently when the API stops. Production and tests do not use this launcher. A fresh checkout needs its own PostgreSQL installation as described below.
+
 Use Node 22.14 or later in the Node 22 series, pnpm 12 and PostgreSQL. Run these commands from the repository root in PowerShell.
 
 ```powershell
@@ -105,7 +111,7 @@ Paths below are relative to /api on Express or /api/proxy in the browser. Send J
 | Participant | GET /conversations/:id?page=1&limit=50 | Newest page first, chronological within each page, pagination.hasMore. Limit 1 to 100 |
 | Participant | POST /conversations/:id/messages | body of 1 to 5000 trimmed characters |
 | Member | POST /reports | One target ID, reason of 5 to 200 characters and optional details up to 2000 |
-| Admin | GET /admin/stats | users, projects, pendingProjects, approvedProjects, challenges, openReports |
+| Admin | GET /admin/stats | users, students, buyers, communityMembers, projects, pendingProjects, approvedProjects, challenges, openReports |
 | Admin | GET /users and GET /users/:id | q searches name and email. Optional role, status active or suspended, page and limit |
 | Admin | PATCH /users/:id/suspension | suspended boolean. All admins are protected |
 | Admin | GET /admin/projects and PATCH /admin/projects/:id/status | Filter by status. Approve or reject with optional rejectionReason up to 300 characters |
@@ -151,10 +157,11 @@ Example PATCH /users/me body and abbreviated response
 
 ## Verification
 
-Supply TEST_DATABASE_URL in the shell using a disposable PostgreSQL database with schema creation rights. The test runner creates a random schema, applies all migrations and starts a local SMTP receiver, calls the Next proxy and a real Express listener, and verifies persistence after Prisma reconnects. Each schema remains in the disposable database for inspection. No production credentials, AI service or running dev servers are required.
+Use a local disposable PostgreSQL database named `foundry_test` with schema creation rights. Set `TEST_DATABASE_URL` in `backend/.env` without URL parameters. A nonempty shell variable takes precedence. The runner migrates a fresh random schema and deletes only that schema at teardown. It calls the Next proxy, Express and a local SMTP receiver. See the [demo and browser testing guide](FATIMA_TESTING_GUIDE.md) and [evidence matrix](FATIMA_FINAL_AUDIT.md).
+
+Statistics count all accounts, including suspended ones. The total also includes administrators. The shared COMMUNITY_MEMBER role covers both organizations and individual community members, so its count cannot distinguish them. Open reports include OPEN and REVIEWED. The report filter shows one status at a time. Inbox previews refresh every 15 seconds and the latest thread page every 10 seconds while active. The selected thread stays pinned when another conversation becomes more recent.
 
 ```powershell
-$env:TEST_DATABASE_URL = Read-Host 'Disposable PostgreSQL URL'
 pnpm.cmd --dir backend test
 pnpm.cmd --dir backend exec prisma validate
 pnpm.cmd run build:api

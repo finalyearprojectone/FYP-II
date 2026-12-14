@@ -1,7 +1,7 @@
 'use client'
 
 import { useDecision } from '@/components/decision'
-import { Users, Layers, Clock, MessagesSquare, CheckCircle, Flag } from 'lucide-react'
+import { Users, Layers, Clock, MessagesSquare, CheckCircle, Flag, GraduationCap, Building2, ShoppingBag } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
@@ -12,6 +12,9 @@ import { AccountRoleBadge } from '@/modules/fatima/components/account-role-badge
 import type { UserRole } from '@/modules/fatima/types'
 
 type Stats = {
+  students: number
+  buyers: number
+  communityMembers: number
   users: number
   projects: number
   approvedProjects: number
@@ -29,6 +32,8 @@ type Project = {
 }
 type Content = { id: string; body: string; hidden: boolean; title?: string }
 type Report = {
+  createdAt: string
+  resolvedAt: string | null
   id: string
   status: string
   reason: string
@@ -115,15 +120,24 @@ export default function AdminPage() {
   const reports = useList<Report>('/admin/reports?status=' + reportStatus, !!stats.data)
   const users = useList<User>('/users?limit=100' + filters, !!stats.data)
   const challenges = useList<Challenge>('/admin/challenges?list=all', !!stats.data)
+  const [saving, setSaving] = useState(false)
   async function update(path: string, body: unknown) {
+    if (saving) return
+    setSaving(true)
     setError('')
     setNotice('')
     try {
       await apiRequest(path, { method: 'PATCH', body: JSON.stringify(body) })
       setNotice('Changes saved.')
-      await Promise.all([stats, projects, reports, users, challenges].map((item) => item.mutate()))
+      const changed = path.startsWith('/users/') ? [users]
+        : path.startsWith('/admin/projects/') ? [projects, reports, stats]
+        : path.startsWith('/admin/reports/') ? [reports, stats]
+        : [reports, challenges]
+      await Promise.all(changed.map((item) => item.mutate()))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Action failed.')
+    } finally {
+      setSaving(false)
     }
   }
   async function reject(id: string) {
@@ -143,6 +157,7 @@ export default function AdminPage() {
     return (
       <button
         className="button button-secondary"
+        disabled={saving}
         onClick={() => update('/admin/' + kind + '/' + item.id + '/moderation', { hidden: !item.hidden })}
       >
         {item.hidden ? 'Restore' : 'Hide'}
@@ -165,6 +180,7 @@ export default function AdminPage() {
         </Link>
         <span className="section-kicker">Platform administration</span>
         <h1>Admin dashboard</h1>
+        {saving && <p role="status">Saving changes…</p>}
         {[stats.error, projects.error, reports.error, challenges.error, users.error].some(Boolean) && (
           <p className="status-box" role="alert">
             Some records could not be loaded.
@@ -186,6 +202,9 @@ export default function AdminPage() {
               {
                 [
                   <Users key="users" />,
+                  <GraduationCap key="students" />,
+                  <ShoppingBag key="buyers" />,
+                  <Building2 key="communityMembers" />,
                   <Layers key="projects" />,
                   <Clock key="pending" />,
                   <MessagesSquare key="challenges" />,
@@ -194,6 +213,9 @@ export default function AdminPage() {
                 ][
                   [
                     'users',
+                    'students',
+                    'buyers',
+                    'communityMembers',
                     'projects',
                     'pendingProjects',
                     'challenges',
@@ -203,7 +225,8 @@ export default function AdminPage() {
                 ]
               }
               <strong>{value}</strong>
-              <span>{label.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}</span>
+              <span>{label === 'communityMembers' ? 'organizations / community' :
+                label.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}</span>
             </article>
           ))}
         </section>
@@ -232,11 +255,12 @@ export default function AdminPage() {
                 </span>
               </div>
               <div className="admin-actions">
-                <button className="button button-secondary" onClick={() => reject(project.id)}>
+                <button disabled={saving} className="button button-secondary" onClick={() => reject(project.id)}>
                   Reject
                 </button>
                 <button
                   className="button button-primary"
+                  disabled={saving}
                   onClick={() => update(`/admin/projects/${project.id}/status`, { status: 'APPROVED' })}
                 >
                   Approve
@@ -283,10 +307,13 @@ export default function AdminPage() {
                   {report.status.toLowerCase()}
                 </span>
                 <p>{report.comment?.body ?? report.challenge?.body ?? report.project?.description}</p>
+                <p>Reported {new Date(report.createdAt).toLocaleString()}
+                  {report.resolvedAt && ` · Closed ${new Date(report.resolvedAt).toLocaleString()}`}
+                </p>
                 {report.comment && visibility('comments', report.comment)}
                 {report.challenge && visibility('challenges', report.challenge)}
                 {report.project?.status === 'APPROVED' && (
-                  <button className="link-button" onClick={() => reject(report.project!.id)}>
+                  <button disabled={saving} className="link-button" onClick={() => reject(report.project!.id)}>
                     Reject listing
                   </button>
                 )}
@@ -295,12 +322,14 @@ export default function AdminPage() {
                 <div className="admin-actions">
                   <button
                     className="button button-secondary"
+                    disabled={saving}
                     onClick={() => update(`/admin/reports/${report.id}/status`, { status: 'DISMISSED' })}
                   >
                     Dismiss
                   </button>
                   <button
                     className="button button-primary"
+                    disabled={saving}
                     onClick={() => update(`/admin/reports/${report.id}/status`, { status: 'RESOLVED' })}
                   >
                     Resolve
@@ -371,12 +400,12 @@ export default function AdminPage() {
                         <button
                           className="button button-secondary"
                           onClick={async () => {
-                            if (
-                              user.isSuspended ||
-                              (await ask({ title: 'Suspend ' + user.name + '?', action: 'Suspend' })) !== null
-                            )
+                            const action = user.isSuspended ? 'Restore access' : 'Suspend'
+                            const title = user.isSuspended ? 'Restore access for ' : 'Suspend '
+                            if ((await ask({ title: title + user.name + '?', action })) !== null)
                               update('/users/' + user.id + '/suspension', { suspended: !user.isSuspended })
                           }}
+                          disabled={saving}
                         >
                           {user.isSuspended ? 'Restore access' : 'Suspend'}
                         </button>

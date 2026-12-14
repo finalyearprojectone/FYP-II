@@ -14,6 +14,8 @@ import { adminRoutes } from './modules/fatima/routes/admin.routes.js'
 import { reportRoutes } from './modules/fatima/routes/reports.routes.js'
 import { categoryRoutes } from './modules/shared/routes/categories.routes.js'
 import { seedCategories } from './database/seed-categories.js'
+import { connectDatabase, startupFailure } from './database/startup.js'
+import { once } from 'node:events'
 
 export const app = express()
 const origin = process.env.WEB_ORIGIN ?? 'http://localhost:3000'
@@ -105,20 +107,32 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
 })
 
 const port = Number(process.env.API_PORT ?? 4000)
+let stage = 'BETTER_AUTH_SECRET validation (minimum 32 characters)'
 
 async function start() {
   if ((process.env.BETTER_AUTH_SECRET?.length ?? 0) < 32) throw Error('Configure BETTER_AUTH_SECRET')
+  stage = 'API_PORT validation (expected 1–65535)'
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid port')
+  stage = 'DATABASE_URL validation'
+  if (!process.env.DATABASE_URL?.trim()) throw Error('Missing URL')
+  stage = 'PostgreSQL connection'
+  await connectDatabase()
+  stage = 'category initialization (seedCategories)'
   await seedCategories()
+  stage = 'expired verification cleanup (purgeExpired)'
   await purgeExpired()
+  stage = 'API listener startup'
+  const server = app.listen(port, '0.0.0.0')
+  await once(server, 'listening')
+  console.info(`Foundry API listening on ${port}`)
   setInterval(
     () => purgeExpired().catch(() => console.error('[api] Verification cleanup failed')),
     60000,
   ).unref()
-  app.listen(port, '0.0.0.0', () => console.info(`Foundry API listening on ${port}`))
 }
 
 if (require.main === module)
   start().catch((error) => {
-    console.error('[api] Startup failed. Check the authentication secret and database configuration.')
+    console.error(startupFailure(stage, error))
     process.exit(1)
   })

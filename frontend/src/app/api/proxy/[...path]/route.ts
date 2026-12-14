@@ -48,6 +48,11 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
     return NextResponse.json({ error: { message: 'Request origin could not be verified.' } }, { status: 403 })
   }
   const { path } = await context.params
+  // Public navigation needs no upstream identity lookup for a guest.
+  if (request.method === 'GET' && path.join('/') === 'auth/session' &&
+      request.nextUrl.searchParams.get('optional') === '1' && !request.cookies.has('foundry_session')) {
+    return NextResponse.json(null, { headers: { 'Cache-Control': 'private, no-store' } })
+  }
   const upstream = new URL(`/api/${path.map(encodeURIComponent).join('/')}`, apiOrigin)
   upstream.search = new URL(request.url).search
   const headers = new Headers()

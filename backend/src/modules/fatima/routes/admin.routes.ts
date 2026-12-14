@@ -15,16 +15,23 @@ adminRoutes.use(requireAuth, requireRole('ADMIN'))
 adminRoutes.get(
   '/stats',
   asyncHandler(async (_req, res) => {
-    const [users, projects, pendingProjects, challenges, approvedProjects, openReports] =
+    const roleTotals = prisma.user.groupBy({ by: ['role'], _count: true })
+    const [roles, projects, pendingProjects, challenges, approvedProjects, openReports] =
       await prisma.$transaction([
-        prisma.user.count(),
+        roleTotals,
         prisma.project.count(),
         prisma.project.count({ where: { status: 'PENDING' } }),
         prisma.challenge.count(),
         prisma.project.count({ where: { status: 'APPROVED' } }),
         prisma.report.count({ where: { status: { in: ['OPEN', 'REVIEWED'] } } }),
       ])
-    return res.json({ data: { users, projects, pendingProjects, challenges, approvedProjects, openReports } })
+    const counts = Object.fromEntries(roles.map(({ role, _count }) => [role, _count]))
+    const users = roles.reduce((sum, row) => sum + row._count, 0)
+    return res.json({ data: {
+      users, students: counts.STUDENT ?? 0, buyers: counts.BUYER ?? 0,
+      communityMembers: counts.COMMUNITY_MEMBER ?? 0,
+      projects, pendingProjects, challenges, approvedProjects, openReports,
+    } })
   }),
 )
 

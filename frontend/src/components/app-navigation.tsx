@@ -31,7 +31,7 @@ export function AppNavigation() {
   const { notice, logout } = useSignOut()
   const trigger = useRef<HTMLButtonElement>(null)
   const { dark, toggleTheme } = useTheme()
-  const { data, error } = useSWR('session', () => apiRequest<Session>('/auth/session'), {
+  const { data, error } = useSWR('session', () => apiRequest<Session | null>('/auth/session?optional=1'), {
     shouldRetryOnError: false,
     revalidateOnFocus: false,
   })
