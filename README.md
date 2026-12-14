@@ -6,7 +6,7 @@ Foundry connects students, project creators, buyers and organizations. Students 
 
 | Module | Owner | Responsibilities |
 | --- | --- | --- |
-| Projects | Ariba | Browse, filter, submit and manage project listings |
+| Projects | Areeba | Browse, filter, submit and manage project listings |
 | Community | Rabia | Share real-world challenges and discuss potential solutions |
 | Recommendations and auctions | Laiba | Match requirements to projects, browse auctions and place bids |
 | Accounts and administration | Fatima | Email verification, password recovery, profiles, messaging, approval and moderation |

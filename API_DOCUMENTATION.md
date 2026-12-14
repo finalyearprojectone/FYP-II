@@ -2,7 +2,7 @@
 
 Base URL: `http://localhost:4000/api`. JSON errors use `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "details": [] } }`. Authenticated routes use the HttpOnly `foundry_session` cookie; identity always comes from its verified server-side claims. Paginated feeds accept `page` and `limit`.
 
-## Ariba — Projects
+## Areeba — Projects
 
 - `GET /projects?q=&category=&page=&limit=` — approved projects, searchable and filterable.
 - `GET /projects/:id` — approved project details, owner, auction summary, and documentation metadata.

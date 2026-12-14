@@ -4,7 +4,7 @@ Foundry is a single monorepo with two independently runnable applications. The N
 
 ## Feature ownership
 
-- Ariba owns project discovery, project lifecycle, category browsing, and project document metadata.
+- Areeba owns project discovery, project lifecycle, category browsing, and project document metadata.
 - Rabia owns community challenge posts, comments/replies, and votes.
 - Laiba owns recommendation ranking and optional interest-only auctions.
 - Fatima owns identity, profiles, conversations, reports, and moderation.
