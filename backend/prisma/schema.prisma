@@ -1,0 +1,267 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  BUYER
+  COMMUNITY_MEMBER
+  ADMIN
+}
+
+enum ProjectStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum AuctionStatus {
+  UPCOMING
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+enum CodePurpose {
+  SIGNUP
+  RECOVERY
+}
+
+model EmailChallenge {
+  flowId       String      @id
+  email        String
+  purpose      CodePurpose
+  digest       String
+  attempts     Int         @default(0)
+  sentAt       DateTime
+  expiresAt    DateTime
+  name         String?
+  role         UserRole?
+  passwordHash String?
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resetDigest  String?     @unique
+
+  @@unique([email, purpose])
+  @@index([expiresAt])
+}
+
+model ProfilePhoto {
+  userId   String @id
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  filename String @unique
+  content  Bytes
+}
+
+model User {
+  photo             ProfilePhoto?
+  verifiedAt        DateTime?
+  sessionVersion    Int              @default(0)
+  challengesByEmail EmailChallenge[]
+  id                String           @id @default(cuid())
+  name              String
+  email             String           @unique
+  passwordHash      String
+  role              UserRole         @default(STUDENT)
+  bio               String?          @db.Text
+  imageUrl          String?
+  isSuspended       Boolean          @default(false)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  projects          Project[]
+  challenges        Challenge[]
+  comments          Comment[]
+  messages          Message[]
+  bids              Bid[]
+  challengeVotes    ChallengeVote[]
+  reviews           Report[]         @relation("Reviewer")
+  reports           Report[]         @relation("ReportAuthor")
+  conversations     Conversation[]   @relation("ConversationMembers")
+}
+
+model ProjectCategory {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  slug     String    @unique
+  projects Project[]
+}
+
+model Project {
+  rejectionReason String?
+  conversations   Conversation[]
+  id              String            @id @default(cuid())
+  ownerId         String
+  owner           User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  categoryId      String
+  category        ProjectCategory   @relation(fields: [categoryId], references: [id])
+  title           String
+  slug            String            @unique
+  summary         String            @db.VarChar(300)
+  description     String            @db.Text
+  techStack       String[]
+  coverUrl        String?
+  demoUrl         String?
+  repositoryUrl   String?
+  expectedPrice   Decimal?          @db.Decimal(10, 2)
+  status          ProjectStatus     @default(PENDING)
+  featured        Boolean           @default(false)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  documents       ProjectDocument[]
+  auction         Auction?
+  reports         Report[]
+
+  @@index([status, categoryId, createdAt])
+  @@index([ownerId])
+}
+
+model ProjectDocument {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  url       String
+  mimeType  String?
+  createdAt DateTime @default(now())
+}
+
+model ChallengeCategory {
+  id         String      @id @default(cuid())
+  name       String      @unique
+  slug       String      @unique
+  challenges Challenge[]
+}
+
+model Challenge {
+  hidden     Boolean           @default(false)
+  id         String            @id @default(cuid())
+  authorId   String
+  author     User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   ChallengeCategory @relation(fields: [categoryId], references: [id])
+  title      String
+  body       String            @db.Text
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  comments   Comment[]
+  votes      ChallengeVote[]
+  reports    Report[]
+
+  @@index([categoryId, createdAt])
+}
+
+model Comment {
+  hidden      Boolean   @default(false)
+  reports     Report[]
+  id          String    @id @default(cuid())
+  challengeId String
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  authorId    String
+  author      User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parentId    String?
+  parent      Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies     Comment[] @relation("CommentReplies")
+  body        String    @db.Text
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([challengeId, createdAt])
+}
+
+model ChallengeVote {
+  id          String    @id @default(cuid())
+  challengeId String
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([challengeId, userId])
+}
+
+model Conversation {
+  participantKey String?   @unique
+  projectId      String?
+  project        Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  id             String    @id @default(cuid())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  members        User[]    @relation("ConversationMembers")
+  messages       Message[]
+
+  @@index([projectId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  body           String       @db.Text
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model Auction {
+  id          String        @id @default(cuid())
+  projectId   String        @unique
+  project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  startingBid Decimal       @db.Decimal(10, 2)
+  endsAt      DateTime
+  status      AuctionStatus @default(UPCOMING)
+  createdAt   DateTime      @default(now())
+  bids        Bid[]
+}
+
+model Bid {
+  id        String   @id @default(cuid())
+  auctionId String
+  auction   Auction  @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  bidderId  String
+  bidder    User     @relation(fields: [bidderId], references: [id], onDelete: Cascade)
+  amount    Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @default(now())
+
+  @@index([auctionId, amount])
+}
+
+model Report {
+  commentId   String?
+  comment     Comment?     @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  reviewerId  String?
+  reviewer    User?        @relation("Reviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  resolvedAt  DateTime?
+  id          String       @id @default(cuid())
+  authorId    String
+  author      User         @relation("ReportAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project?     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  challengeId String?
+  challenge   Challenge?   @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  reason      String
+  details     String?      @db.Text
+  status      ReportStatus @default(OPEN)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([commentId])
+  @@index([projectId])
+  @@index([challengeId])
+  @@index([status, createdAt])
+}

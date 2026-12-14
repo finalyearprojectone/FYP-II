@@ -1,0 +1,146 @@
+import { Router } from 'express'
+import { z } from 'zod'
+import { prisma } from '../../../database/prisma.js'
+import { requireAuth, requireRole } from '../../../middleware/auth.js'
+import { asyncHandler } from '../../../shared/async-handler.js'
+
+function paging(value: unknown) {
+  const page = z.coerce.number().int().min(1).max(1000000).default(1).parse(value)
+  return { skip: (page - 1) * 100, take: 100 }
+}
+
+export const adminRoutes = Router()
+adminRoutes.use(requireAuth, requireRole('ADMIN'))
+
+adminRoutes.get(
+  '/stats',
+  asyncHandler(async (_req, res) => {
+    const [users, projects, pendingProjects, challenges, approvedProjects, openReports] =
+      await prisma.$transaction([
+        prisma.user.count(),
+        prisma.project.count(),
+        prisma.project.count({ where: { status: 'PENDING' } }),
+        prisma.challenge.count(),
+        prisma.project.count({ where: { status: 'APPROVED' } }),
+        prisma.report.count({ where: { status: { in: ['OPEN', 'REVIEWED'] } } }),
+      ])
+    return res.json({ data: { users, projects, pendingProjects, challenges, approvedProjects, openReports } })
+  }),
+)
+
+adminRoutes.get(
+  '/projects',
+  asyncHandler(async (req, res) => {
+    const status = z
+      .enum(['DRAFT', 'PENDING', 'APPROVED', 'REJECTED', 'ARCHIVED'])
+      .optional()
+      .parse(req.query.status)
+    const projects = await prisma.project.findMany({
+      where: status ? { status } : {},
+      include: { owner: { select: { id: true, name: true, email: true } }, category: true },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      ...paging(req.query.page),
+    })
+    return res.json({ data: projects })
+  }),
+)
+
+adminRoutes.patch(
+  '/projects/:id/status',
+  asyncHandler(async (req, res) => {
+    const { status, rejectionReason } = z
+      .object({
+        status: z.enum(['APPROVED', 'REJECTED']),
+        rejectionReason: z.string().trim().min(1).max(300).optional(),
+      })
+      .strict()
+      .parse(req.body)
+    const project = await prisma.project.update({
+      where: { id: String(req.params.id), status: { in: ['PENDING', 'APPROVED', 'REJECTED'] } },
+      data: { status, rejectionReason: status === 'REJECTED' ? (rejectionReason ?? null) : null },
+    })
+    return res.json({ data: project })
+  }),
+)
+
+adminRoutes.get(
+  '/challenges',
+  asyncHandler(async (req, res) => {
+    const challenges = await prisma.challenge.findMany({
+      include: {
+        author: { select: { id: true, name: true } },
+        category: true,
+        _count: { select: { comments: true, votes: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...paging(req.query.page),
+    })
+    return res.json({ data: challenges })
+  }),
+)
+
+const moderation = z.object({ hidden: z.boolean() }).strict()
+adminRoutes.patch(
+  '/challenges/:id/moderation',
+  asyncHandler(async (req, res) => {
+    const data = await prisma.challenge.update({
+      where: { id: String(req.params.id) },
+      data: moderation.parse(req.body),
+    })
+    res.json({ data })
+  }),
+)
+adminRoutes.patch(
+  '/comments/:id/moderation',
+  asyncHandler(async (req, res) => {
+    const data = await prisma.comment.update({
+      where: { id: String(req.params.id) },
+      data: moderation.parse(req.body),
+    })
+    res.json({ data })
+  }),
+)
+
+const reportContent = {
+  author: { select: { id: true, name: true } },
+  project: { select: { id: true, title: true, description: true, status: true } },
+  challenge: { select: { id: true, title: true, body: true, hidden: true } },
+  comment: { select: { id: true, body: true, hidden: true, challengeId: true } },
+} as const
+adminRoutes.get(
+  '/reports',
+  asyncHandler(async (req, res) => {
+    const status = z.enum(['OPEN', 'REVIEWED', 'RESOLVED', 'DISMISSED']).optional().parse(req.query.status)
+    const data = await prisma.report.findMany({
+      where: { status },
+      include: reportContent,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...paging(req.query.page),
+    })
+    res.json({ data })
+  }),
+)
+adminRoutes.get(
+  '/reports/:id',
+  asyncHandler(async (req, res) => {
+    const data = await prisma.report.findUniqueOrThrow({
+      where: { id: String(req.params.id) },
+      include: reportContent,
+    })
+    res.json({ data })
+  }),
+)
+adminRoutes.patch(
+  '/reports/:id/status',
+  asyncHandler(async (req, res) => {
+    const { status } = z
+      .object({ status: z.enum(['REVIEWED', 'RESOLVED', 'DISMISSED']) })
+      .strict()
+      .parse(req.body)
+    const data = await prisma.report.update({
+      where: { id: String(req.params.id), status: { in: ['OPEN', 'REVIEWED'] } },
+      data: { status, reviewerId: req.user!.id, resolvedAt: status === 'REVIEWED' ? null : new Date() },
+    })
+    res.json({ data })
+  }),
+)

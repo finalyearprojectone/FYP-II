@@ -1,0 +1,97 @@
+﻿# Foundry
+
+Foundry connects students, project creators, buyers and organizations. Students can turn problems discussed by the community into final year projects. People looking for solutions can discover published work and contact its creators directly.
+
+## What you can do
+
+| Module | Owner | Responsibilities |
+| --- | --- | --- |
+| Projects | Ariba | Browse, filter, submit and manage project listings |
+| Community | Rabia | Share real-world challenges and discuss potential solutions |
+| Recommendations and auctions | Laiba | Match requirements to projects, browse auctions and place bids |
+| Accounts and administration | Fatima | Email verification, password recovery, profiles, messaging, approval and moderation |
+
+Bids express interest. Participants arrange terms, payment and delivery independently. Recommendations fall back to keyword matching when AI generation is unavailable.
+
+## Architecture
+
+This pnpm workspace runs two TypeScript applications. The browser calls the Next.js server at `/api/proxy/*`. Next forwards requests to Express, which checks the signed HttpOnly session cookie and permissions before using Prisma to access PostgreSQL.
+
+| Path | Contents |
+| --- | --- |
+| `frontend/src/app/` | Next.js 16 App Router pages, proxy, theme styles and local font |
+| `frontend/src/components/` | Shared React 19 components, Tailwind CSS and Lucide icons |
+| `frontend/src/modules/` | Feature components, API clients and types by team member |
+| `backend/src/app.ts` | Express 5 entry point and route registration |
+| `backend/src/modules/` | Member-owned REST routes, validation, services and integration tests |
+| `backend/prisma/` | Prisma 6 schema and ordered PostgreSQL migrations |
+| `docs/` | Architecture, integration contracts and operational notes |
+
+Install from the root. The root package provides the web dependencies and shared tooling, including the AI SDK used by the API. Keep the workspace together.
+
+## Local setup
+
+Use Node.js 22.14 or later in the 22.x line, pnpm 12.3.4 and a running PostgreSQL server. Have a database account that can create tables in a new empty database. An SMTP account is needed to register users and recover passwords.
+
+From the repository root in PowerShell, run the following. On macOS or Linux use the same pnpm commands and copy the example files with your file manager.
+
+```powershell
+pnpm install --frozen-lockfile
+if (!(Test-Path backend/.env)) { Copy-Item .env.example backend/.env }
+if (!(Test-Path frontend/.env.local)) { Copy-Item frontend/.env.example frontend/.env.local }
+```
+
+### Configure the servers
+
+Edit **backend/.env** locally. The root **.env.example** is the backend template. Existing process variables and settings from the optional root `.env.development.local` can override backend settings at runtime.
+
+| Backend variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection in the form `postgresql://USER:PASSWORD@HOST:5432/DATABASE?schema=public`. Percent-encode special characters in credentials. |
+| `BETTER_AUTH_SECRET` | Required signing secret, at least 32 characters |
+| `OTP_SECRET` | Separate random secret of at least 32 characters for verification and recovery codes |
+| `WEB_ORIGIN`, `API_PORT` | Exact browser origin without a trailing slash and Express port. Defaults are `http://localhost:3000` and `4000`. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Mail host, port, authorized account, SMTP credential and approved sender. Use port 465 for implicit TLS or 587 with STARTTLS. |
+| `FOUNDRY_ADMIN_EMAIL` | Optional one-time promotion of an existing verified, active account |
+| `FOUNDRY_AI_MODEL`, `AI_GATEWAY_API_KEY` | Optional Gateway model override and server-side AI Gateway authentication |
+| `TEST_DATABASE_URL` | Set in the test process environment for a disposable database only |
+
+Generate each secret separately with a password manager. Keep real credentials out of source files, screenshots and issue reports. Only the optional server variable `API_INTERNAL_URL` belongs in **frontend/.env.local**. It defaults to `http://127.0.0.1:4000`. Update it if Express moves, then restart Next.js.
+
+### Prepare PostgreSQL
+
+Create an empty database in your PostgreSQL administration tool and point `DATABASE_URL` at it. For an existing database, first review the [baseline and backup instructions](docs/FATIMA_BACKEND.md#database-deployment) with the database owner.
+
+```sh
+pnpm --dir backend db:generate
+pnpm --dir backend db:deploy
+```
+
+The API seeds built-in categories on startup. Profile photos are stored in PostgreSQL. Backups must include the photo records.
+
+### Start development
+
+Run `pnpm dev:api` in one terminal and `pnpm dev` in another, both from the root. Visit [Foundry](http://localhost:3000) and check [API health](http://localhost:4000/api/health). If a write fails, check that the address in the browser exactly matches `WEB_ORIGIN`.
+
+Register and verify your email before signing in. To bootstrap an administrator, set `FOUNDRY_ADMIN_EMAIL` to the verified address, run `pnpm --dir backend admin:promote`, then clear that setting.
+
+## Checks and production commands
+
+| Command from the root | Purpose |
+| --- | --- |
+| `pnpm --dir backend exec prisma validate` | Validate the schema |
+| `pnpm exec tsc -p frontend --noEmit` | Check web types |
+| `pnpm build:api` | Compile Express into backend/dist |
+| `pnpm build` | Build the Next.js application |
+| `pnpm --dir backend test` | Run the PostgreSQL integration suite |
+| `pnpm --dir backend start` and `pnpm start` | Start both compiled applications in separate terminals |
+
+Before testing, export `TEST_DATABASE_URL` in the terminal using a private environment or secret manager. The [test suite](docs/FATIMA_BACKEND.md#verification) creates a random schema, applies migrations and leaves test data in that schema. It runs its own local SMTP receiver. Never target a shared or production database.
+
+For deployment, configure HTTPS, set `NODE_ENV=production` on Express, configure the actual web origin and keep the API upstream private. Production session cookies require HTTPS.
+
+## Reference
+
+- [REST API](API_DOCUMENTATION.md) and [identity, email and moderation contracts](docs/FATIMA_BACKEND.md)
+- [Database relationships](DATABASE_SCHEMA.md) and [Prisma schema](backend/prisma/schema.prisma)
+- [Architecture](docs/architecture.md) and [module responsibilities](MODULE_RESPONSIBILITIES.md)

@@ -1,0 +1,124 @@
+import { purgeExpired } from './modules/fatima/services/verification.service.js'
+import express from 'express'
+import cors from 'cors'
+import cookieParser from 'cookie-parser'
+import { ZodError } from 'zod'
+import { authRoutes } from './modules/fatima/routes/auth.routes.js'
+import { projectRoutes } from './modules/ariba/routes/projects.routes.js'
+import { challengeRoutes } from './modules/rabia/routes/challenges.routes.js'
+import { recommendationRoutes } from './modules/laiba/routes/recommendations.routes.js'
+import { auctionRoutes } from './modules/laiba/routes/auctions.routes.js'
+import { userRoutes } from './modules/fatima/routes/users.routes.js'
+import { conversationRoutes } from './modules/fatima/routes/conversations.routes.js'
+import { adminRoutes } from './modules/fatima/routes/admin.routes.js'
+import { reportRoutes } from './modules/fatima/routes/reports.routes.js'
+import { categoryRoutes } from './modules/shared/routes/categories.routes.js'
+import { seedCategories } from './database/seed-categories.js'
+
+export const app = express()
+const origin = process.env.WEB_ORIGIN ?? 'http://localhost:3000'
+app.disable('x-powered-by')
+app.use(
+  cors({
+    origin,
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
+    allowedHeaders: ['Content-Type'],
+  }),
+)
+app.use((req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store')
+  if (
+    !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+    ((req.headers.origin && req.headers.origin !== origin) ||
+      req.headers['sec-fetch-site'] === 'cross-site' ||
+      (!req.headers.origin && req.headers['sec-fetch-site'] === 'same-site'))
+  ) {
+    return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Untrusted request origin.' } })
+  }
+  next()
+})
+app.use(express.json({ limit: '1mb' }))
+app.use(cookieParser())
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+  next()
+})
+app.get('/api/health', (_req, res) => res.json({ data: { status: 'ok' } }))
+app.use('/api/auth', authRoutes)
+app.use('/api/projects', projectRoutes)
+app.use('/api/challenges', challengeRoutes)
+app.use('/api/recommendations', recommendationRoutes)
+app.use('/api/auctions', auctionRoutes)
+app.use('/api/categories', categoryRoutes)
+app.use('/api/users', userRoutes)
+app.use('/api/conversations', conversationRoutes)
+app.use('/api/admin', adminRoutes)
+app.use('/api/reports', reportRoutes)
+app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint not found.' } }))
+app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (error instanceof ZodError)
+    return res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Please check the submitted fields.',
+        details: error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+      },
+    })
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : null
+  if (code === 'P2002')
+    return res.status(409).json({ error: { code: 'CONFLICT', message: 'A matching record already exists.' } })
+  if (code === 'P2025' || code === 'P2003')
+    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Record unavailable.' } })
+  if (
+    error &&
+    typeof error === 'object' &&
+    'type' in error &&
+    ['entity.parse.failed', 'entity.too.large'].includes(String(error.type))
+  ) {
+    return res
+      .status(error.type === 'entity.too.large' ? 413 : 400)
+      .json({ error: { code: 'INVALID_BODY', message: 'Invalid JSON or request size.' } })
+  }
+  const status =
+    typeof error === 'object' &&
+    error !== null &&
+    'statusCode' in error &&
+    typeof error.statusCode === 'number'
+      ? error.statusCode
+      : 500
+  if (status >= 500) console.error('[api] Request failed')
+  return res.status(status).json({
+    error: {
+      code: 'REQUEST_FAILED',
+      message:
+        status >= 500
+          ? status === 503
+            ? 'Verification service unavailable. Check email settings or try again later.'
+            : 'An unexpected error occurred.'
+          : error instanceof Error
+            ? error.message
+            : 'Request failed.',
+    },
+  })
+})
+
+const port = Number(process.env.API_PORT ?? 4000)
+
+async function start() {
+  if ((process.env.BETTER_AUTH_SECRET?.length ?? 0) < 32) throw Error('Configure BETTER_AUTH_SECRET')
+  await seedCategories()
+  await purgeExpired()
+  setInterval(
+    () => purgeExpired().catch(() => console.error('[api] Verification cleanup failed')),
+    60000,
+  ).unref()
+  app.listen(port, '0.0.0.0', () => console.info(`Foundry API listening on ${port}`))
+}
+
+if (require.main === module)
+  start().catch((error) => {
+    console.error('[api] Startup failed. Check the authentication secret and database configuration.')
+    process.exit(1)
+  })

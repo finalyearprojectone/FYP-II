@@ -1,0 +1,20 @@
+# Database schema
+
+PostgreSQL is the canonical store. Prisma models and constraints live in `backend/prisma/schema.prisma`. Use [the migration instructions](docs/FATIMA_BACKEND.md) for both new and existing databases. The SQL migrations include partial unique indexes and a report target check.
+
+## Relationships
+
+- `User` owns projects and challenges; authors comments, messages, and bids; participates in conversations; and files reports.
+- `ProjectCategory` has many projects. `Project` has one owner, one category, many document metadata records, and at most one optional auction. Project status separates pending moderation from public approved discovery.
+- `ChallengeCategory` has many challenges. `Challenge` has one author, many comments, unique per-user votes, and reports. `Comment.parentId` represents nested replies without a separate reply table.
+- `Conversation` has multiple users and an ordered collection of messages; each message records its sender. Application services must verify conversation membership on every read and write.
+- `Auction` belongs to one project; bids belong to both an auction and a bidder. Auction data records bid intent only; it does not process or track financial transactions.
+- `Report` belongs to its author and targets one project, challenge or comment and optionally references a reviewing administrator, with an indexed moderation status.
+
+## Integrity and privacy
+
+Foreign keys cascade only for dependent records (e.g. project documents and comments). Unique constraints prevent duplicate email addresses, categories, project slugs, and challenge votes. Indexes support public project/challenge feeds, owner dashboards, conversation timelines, and moderation queues. Password hashes are never exposed in public queries. Every query that reads private content must also enforce the current user or administrator scope; never infer identity from request body data.
+
+## Profile photos
+
+Migration 3_profile_photo adds ProfilePhoto. Its primary key userId references User.id with cascading deletion. The unique filename identifies the active public WebP. The content column stores compressed binary bytes. User.imageUrl remains optional.

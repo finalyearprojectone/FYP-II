@@ -1,0 +1,45 @@
+# REST API
+
+Base URL: `http://localhost:4000/api`. JSON errors use `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "details": [] } }`. Authenticated routes use the HttpOnly `foundry_session` cookie; identity always comes from its verified server-side claims. Paginated feeds accept `page` and `limit`.
+
+## Ariba — Projects
+
+- `GET /projects?q=&category=&page=&limit=` — approved projects, searchable and filterable.
+- `GET /projects/:id` — approved project details, owner, auction summary, and documentation metadata.
+- `GET /projects/mine` — current owner’s projects, including moderation status.
+- `GET /projects/:id/manage` — owner/admin details for editing.
+- `POST /projects`, `PATCH /projects/:id`, `DELETE /projects/:id` — create, update, and remove; ownership checked server-side.
+- `POST /projects/:id/documents`, `DELETE /projects/:id/documents/:documentId` — add/remove resource metadata by the owner or an admin.
+- `GET /categories/projects` — project categories.
+
+## Rabia — Challenges
+
+- `GET /challenges?q=&category=&page=&limit=`, `GET /challenges/:id` — feed and discussion details.
+- `POST /challenges` — authenticated member posts a systemic issue, not a freelance task.
+- `PATCH /challenges/:id`, `DELETE /challenges/:id` — author or admin only.
+- `POST /challenges/:id/comments` — add a comment or reply with optional `parentId`.
+- `GET /challenges/:id/votes` — current user’s vote state; `PUT` and `DELETE` toggle the unique per-user vote.
+- `GET /categories/challenges` — challenge categories.
+
+## Laiba — Recommendations & auctions
+
+- `POST /recommendations` — `{ "requirements": "..." }`; returns AI-ranked projects and explanations through Vercel AI Gateway, or falls back to transparent keyword matching when generation is unavailable. `FOUNDRY_AI_MODEL` optionally selects a configured Gateway model.
+- `GET /auctions`, `GET /auctions/mine` — public active auctions and the current user’s bid history.
+- `POST /auctions` — project owner enables an auction for an approved project with a future end date.
+- `PATCH /auctions/:id/status` — owner/admin activates or cancels an auction.
+- `POST /auctions/:id/bids` — authenticated bidder must not own the project; auction status, deadline, and increasing bid amount are validated transactionally.
+
+All auction records are interest signals only. No endpoint handles payments, escrow, commission, refunds, or settlement.
+
+## Fatima — Identity, messaging, administration
+
+- `POST /auth/email-availability`, `POST /auth/register`, `POST /auth/verify`, `POST /auth/resend`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/session`.
+- `POST /users/me/photo` accepts the multipart field `photo`. `DELETE /users/me/photo` removes the signed-in user's photo. `GET /users/photos/:filename` serves the active public WebP. See [profile photo storage and limits](docs/FATIMA_BACKEND.md#profile-photos).
+- `GET/PATCH /users/me` — current user’s profile.
+- `POST /conversations/start`, `GET /conversations`, `GET /conversations/:id`, `POST /conversations/:id/messages` — account-based messaging, restricted to conversation members.
+- `POST /reports` — report exactly one project, challenge or comment.
+- Admin-only: `GET /admin/stats`, `GET /admin/projects`, `PATCH /admin/projects/:id/status`, `GET /admin/challenges`, `PATCH /admin/challenges/:id/moderation`, `PATCH /admin/comments/:id/moderation`, `GET /admin/reports`, `PATCH /admin/reports/:id/status`, `GET /users`, `PATCH /users/:id/suspension`.
+
+See [Fatima contracts](docs/FATIMA_BACKEND.md) for public profiles, admin detail routes, filters and message history.
+
+New passwords use scrypt. Availability intentionally discloses registration status under rate limits. Forgot Password uses a generic response. See the [verification workflow](docs/FATIMA_BACKEND.md#email-and-account-upgrade).

@@ -1,0 +1,285 @@
+.avatar,
+.conversation-item .avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  vertical-align: middle;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--action);
+  color: white;
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 750;
+  letter-spacing: 0;
+  box-shadow:
+    0 0 0 1px var(--card),
+    0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.avatar img,
+.photo-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.person,
+.profile-trigger,
+.profile-links a,
+.profile-links button,
+.photo-drop strong,
+.photo-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.person {
+  overflow-wrap: anywhere;
+}
+.person .avatar {
+  margin: 2px;
+}
+.dashboard-greeting .avatar {
+  height: 64px;
+  width: 64px;
+  font-size: 22px;
+}
+.dashboard-greeting {
+  gap: 18px;
+}
+.message-bubble .person .avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 10px;
+}
+.profile-menu {
+  position: relative;
+}
+.profile-trigger {
+  border-radius: 24px;
+  padding: 4px 6px;
+  gap: 7px;
+  font-weight: 650;
+  font-size: 14px;
+}
+.profile-trigger:hover,
+.profile-trigger[aria-expanded='true'],
+.profile-links :is(a, button):hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.profile-trigger span:nth-child(2) {
+  max-width: 80px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-links {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  display: grid;
+  gap: 3px;
+  width: min(258px, 92vw);
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: 0 14px 45px #21156126;
+  font-size: 14px;
+}
+.profile-links strong {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 10px 17px;
+  margin-bottom: 4px;
+}
+.profile-links a,
+.profile-links button {
+  padding: 11px 12px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.profile-links svg {
+  width: 18px;
+  height: 18px;
+}
+.photo-editor {
+  padding: clamp(18px, 3vw, 30px);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  background: linear-gradient(115deg, var(--card) 40%, var(--accent-soft));
+}
+.photo-editor .identity {
+  gap: 22px;
+  border: 0;
+  padding: 0;
+}
+.photo-editor .identity > div {
+  flex: 1;
+}
+.portrait {
+  position: relative;
+  flex: none;
+  padding: 3px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #9066ff, #6250fa, #23ccd3);
+  box-shadow: 0 7px 20px #5239ca1b;
+}
+.portrait .avatar {
+  width: 96px;
+  height: 96px;
+  border: 3px solid var(--card);
+  font-size: 32px;
+  box-shadow: none;
+}
+.camera {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  border: 3px solid var(--card);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: var(--action);
+}
+.portrait:hover {
+  transform: translateY(-3px);
+}
+.portrait:hover svg {
+  transform: rotate(-10deg);
+}
+.photo-editor .link-button {
+  padding: 5px 0;
+}
+.photo-notice {
+  margin-top: 16px;
+}
+.photo-dialog {
+  padding: clamp(18px, 4vw, 28px);
+  text-align: center;
+  max-height: 92dvh;
+  overflow: auto;
+}
+.photo-dialog .muted-copy {
+  margin: 8px auto 18px;
+}
+.photo-dialog input[hidden] {
+  display: none;
+}
+.photo-dialog .avatar,
+.photo-preview {
+  height: 124px;
+  width: 124px;
+  font-size: 38px;
+  box-shadow:
+    0 0 0 4px var(--card),
+    0 0 0 6px var(--accent);
+}
+.photo-drop {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  width: 100%;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 18px;
+  padding: 26px 8px 18px;
+  background: var(--background);
+  color: var(--muted);
+  gap: 5px;
+  font-size: 14px;
+}
+.photo-drop strong {
+  margin-top: 17px;
+  color: var(--accent);
+  font-size: 16px;
+}
+.photo-drop:hover,
+.photo-drop.dragging {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.photo-drop * {
+  pointer-events: none;
+}
+.photo-dialog progress {
+  width: 100%;
+  accent-color: var(--accent);
+  display: block;
+  margin: 14px auto 6px;
+}
+.photo-buttons {
+  margin-top: 22px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.photo-buttons .button {
+  flex: 1 0 auto;
+  padding-inline: 13px;
+}
+.remove-photo {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--card));
+}
+@media (min-width: 1021px) and (max-width: 1340px) {
+  .profile-trigger span:nth-child(2) {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .profile-trigger span:nth-child(2),
+  .profile-trigger > svg {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .profile-links {
+    position: fixed;
+    right: 4vw;
+    top: 64px;
+  }
+  .profile-trigger {
+    padding: 3px;
+  }
+  .profile-trigger .avatar {
+    width: 32px;
+    height: 32px;
+  }
+  .dashboard-greeting .avatar {
+    width: 46px;
+    height: 46px;
+    font-size: 17px;
+  }
+  .dashboard-greeting {
+    gap: 12px;
+  }
+}
+@media (max-width: 540px) {
+  .nav-actions:has(.profile-menu) > .button {
+    display: none;
+  }
+  .photo-editor .identity {
+    flex-direction: column;
+    text-align: center;
+    gap: 12px;
+  }
+  .photo-buttons .button {
+    width: 100%;
+  }
+  .photo-editor .identity h2 {
+    font-size: 21px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .profile-links,
+  .photo-preview,
+  .photo-notice {
+    animation: enter 0.24s ease-out;
+  }
+}

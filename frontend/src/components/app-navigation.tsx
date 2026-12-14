@@ -1,0 +1,157 @@
+'use client'
+import { useSignOut } from '@/modules/fatima/components/use-sign-out'
+import { ProfileMenu } from './profile-menu'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { useState, useEffect, useRef } from 'react'
+import useSWR from 'swr'
+import { Menu, Moon, Sun, X, ArrowUpRight, Sparkles, LogOut } from 'lucide-react'
+import { useTheme } from './theme-provider'
+import { apiRequest } from '@/lib/api'
+
+export function Brand({ signedIn = false }: { signedIn?: boolean }) {
+  return (
+    <Link
+      className="brand"
+      href={signedIn ? '/dashboard' : '/'}
+      aria-label={signedIn ? 'Dashboard' : 'Foundry home'}
+    >
+      <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden>
+        <rect width="40" height="40" rx="12" fill="currentColor" />
+        <path fill="white" d="M10 10h22l-5 6H10zm0 9h15l-5 6h-4v6h-6z" />
+      </svg>
+      Foundry
+    </Link>
+  )
+}
+type Session = { data: { user: { id: string; name: string; imageUrl: string | null } } }
+export function AppNavigation() {
+  const path = usePathname()
+  const [open, setOpen] = useState(false)
+  const { notice, logout } = useSignOut()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const { dark, toggleTheme } = useTheme()
+  const { data, error } = useSWR('session', () => apiRequest<Session>('/auth/session'), {
+    shouldRetryOnError: false,
+    revalidateOnFocus: false,
+  })
+  const user = error ? null : data?.data.user
+  useEffect(() => {
+    setOpen(false)
+  }, [path])
+  const links = [
+    ['/projects', 'Projects'],
+    ['/challenges', 'Challenges'],
+    ['/recommendations', 'AI matches'],
+    ['/auctions', 'Auctions'],
+    user ? ['/messages', 'Messages'] : ['/#how', 'How it works'],
+  ]
+  useEffect(() => {
+    const restore = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload()
+    }
+    const sync = (e: StorageEvent) => {
+      if (e.key === 'foundry-signout') window.location.replace('/')
+    }
+    window.addEventListener('pageshow', restore)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener('pageshow', restore)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+  const items = links.map(([href, label]) => (
+    <Link
+      key={href}
+      href={href}
+      aria-current={path === href || path.startsWith(href + '/') ? 'page' : undefined}
+      onClick={() => setOpen(false)}
+    >
+      {href === '/recommendations' && <Sparkles size={16} />}
+      {label}
+    </Link>
+  ))
+  return (
+    <>
+      <a className="skip" href="#content">
+        Skip to content
+      </a>
+      <header
+        className="topbar"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            setOpen(false)
+            trigger.current?.focus()
+          }
+        }}
+      >
+        <div className="shell nav-row">
+          <Brand signedIn={!!user} />
+          <nav className="nav-links" aria-label="Main">
+            {items}
+          </nav>
+          <div className="nav-actions">
+            <button
+              className="icon-button"
+              onClick={toggleTheme}
+              aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+            {user ? (
+              <>
+                <ProfileMenu key={path} user={user} logout={logout} />
+                <Link className="button button-primary" href="/dashboard">
+                  Dashboard
+                </Link>
+                <button className="icon-button desktop-signout" aria-label="Sign Out" onClick={logout}>
+                  <LogOut />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <Link className="text-button" href="/sign-in">
+                  Log in
+                </Link>
+                <Link className="button button-primary" href="/sign-up">
+                  Get started <ArrowUpRight />
+                </Link>
+              </>
+            )}
+            <button
+              ref={trigger}
+              className="icon-button mobile-menu"
+              aria-label={open ? 'Close menu' : 'Open menu'}
+              aria-expanded={open}
+              aria-controls="menu"
+              onClick={() => setOpen(!open)}
+            >
+              {open ? <X /> : <Menu />}
+            </button>
+          </div>
+        </div>
+        {open && (
+          <nav id="menu" className="mobile-nav" aria-label="Menu" onClick={() => setOpen(false)}>
+            {items}
+            {user ? (
+              <>
+                <Link href="/dashboard">Dashboard</Link>
+                <Link href="/profile">Profile</Link>
+
+                <button onClick={logout}>Sign Out</button>
+              </>
+            ) : (
+              <>
+                <Link href="/sign-in">Log in</Link>
+                <Link href="/sign-up">Create account</Link>
+              </>
+            )}
+          </nav>
+        )}
+        {notice && <p role="alert">{notice}</p>}
+      </header>
+      <div id="content" tabIndex={-1} />
+    </>
+  )
+}

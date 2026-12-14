@@ -1,0 +1,6 @@
+export { default as SignInPage } from '@/app/sign-in/page'
+export { default as SignUpPage } from '@/app/sign-up/page'
+export { default as DashboardPage } from '@/app/dashboard/page'
+export { default as ProfilePage } from '@/app/profile/page'
+export { default as MessagesPage } from '@/app/messages/page'
+export { default as AdminPage } from '@/app/admin/page'

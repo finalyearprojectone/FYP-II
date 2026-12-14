@@ -1,0 +1,8 @@
+{
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "search.exclude": {
+    "frontend/.next": true,
+    "backend/dist": true,
+    "backend/uploads": true
+  }
+}

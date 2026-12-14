@@ -1,0 +1,88 @@
+import { NextRequest, NextResponse } from 'next/server'
+
+const apiOrigin = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000'
+const allowedMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
+
+function matchesRequestOrigin(request: NextRequest, origin: string | null) {
+  if (!origin) return false
+  let originUrl: URL
+  try {
+    originUrl = new URL(origin)
+  } catch {
+    return false
+  }
+  if (originUrl.protocol !== 'https:' && originUrl.protocol !== 'http:') return false
+
+  const requestUrl = new URL(request.url)
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+  const requestHost = request.headers.get('host')?.split(',')[0]?.trim()
+  const forwardedProtocol = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
+  const protocols = new Set(
+    [requestUrl.protocol.slice(0, -1), forwardedProtocol].filter(
+      (value): value is string => value === 'http' || value === 'https',
+    ),
+  )
+  const expectedOrigins = new Set([requestUrl.origin])
+
+  for (const host of [forwardedHost, requestHost]) {
+    if (!host) continue
+    for (const protocol of protocols) {
+      try {
+        expectedOrigins.add(new URL(`${protocol}://${host}`).origin)
+      } catch {
+        continue
+      }
+    }
+  }
+  return expectedOrigins.has(originUrl.origin)
+}
+
+async function forward(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  if (!allowedMethods.has(request.method))
+    return NextResponse.json({ error: { message: 'Method not allowed.' } }, { status: 405 })
+  if (
+    request.method !== 'GET' &&
+    request.method !== 'HEAD' &&
+    !matchesRequestOrigin(request, request.headers.get('origin'))
+  ) {
+    return NextResponse.json({ error: { message: 'Request origin could not be verified.' } }, { status: 403 })
+  }
+  const { path } = await context.params
+  const upstream = new URL(`/api/${path.map(encodeURIComponent).join('/')}`, apiOrigin)
+  upstream.search = new URL(request.url).search
+  const headers = new Headers()
+  for (const name of ['content-type', 'cookie', 'origin']) {
+    const value = request.headers.get(name)
+    if (value) headers.set(name, value)
+  }
+  // Stream multipart uploads to Express so its parser can enforce the file limit.
+  const multipart = headers.get('content-type')?.toLowerCase().startsWith('multipart/form-data')
+  if (multipart && Number(request.headers.get('content-length')) > 5 * 1024 * 1024 + 65536) {
+    return NextResponse.json({ error: { message: 'Image size must be 5 MB or less.' } }, { status: 413 })
+  }
+  const options: RequestInit & { duplex?: 'half' } = {
+    method: request.method,
+    headers,
+    body:
+      request.method === 'GET' || request.method === 'HEAD'
+        ? undefined
+        : multipart
+          ? request.body
+          : await request.arrayBuffer(),
+    ...(multipart ? { duplex: 'half' as const } : {}),
+    cache: 'no-store',
+  }
+  const response = await fetch(upstream, options)
+  const outputHeaders = new Headers()
+  for (const name of ['content-type', 'set-cookie', 'cache-control', 'x-content-type-options']) {
+    const value = response.headers.get(name)
+    if (value) outputHeaders.set(name, value)
+  }
+  return new NextResponse(response.body, { status: response.status, headers: outputHeaders })
+}
+
+export const GET = forward
+export const POST = forward
+export const PUT = forward
+export const PATCH = forward
+export const DELETE = forward
