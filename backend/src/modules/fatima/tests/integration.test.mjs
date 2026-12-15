@@ -133,8 +133,23 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
       email: 'owner@example.test',
       role: 'STUDENT',
     })
-    admin = await register({ ...account, email: 'admin@example.test', role: 'COMMUNITY_MEMBER' })
-    await prisma.user.update({ where: { id: admin.id }, data: { role: 'ADMIN' } })
+  })
+  await t.test('create-only admin provisioning, login and access checks', async () => {
+    const { createAdmin } = await import('../create-admin.ts')
+    const email = 'admin@example.test'
+    assert.ok((await createAdmin(email, password)).created)
+    assert.equal((await createAdmin(email.toUpperCase(), password + 'changed')).created, false)
+    await assert.rejects(createAdmin(buyer.email, password))
+    await call('admin/stats', null, 'GET', undefined, 401)
+    await call('admin/stats', { cookie: 'foundry_session=invalid' }, 'GET', undefined, 401)
+    await call('auth/login', null, 'POST', { email, password: 'incorrect' }, 401)
+    const result = await call('auth/login', null, 'POST', { email, password })
+    admin = { ...result.data.user, cookie: result.cookie }
+    assert.equal(admin.role, 'ADMIN')
+    assert.equal(admin.name, 'System Administrator')
+    assert.equal((await call('users/me', buyer)).data.user.role, 'BUYER')
+    await call('users/me', admin, 'PATCH', { bio: 'Moderator' })
+    assert.equal((await call('users/me', admin)).data.user.bio, 'Moderator')
   })
   await t.test('profile field restrictions and administrative access', async () => {
     assert.ok((await call('users/me', buyer)).data.user.createdAt)
@@ -304,6 +319,10 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
       await call('challenges/' + challenge.id, null, 'GET', undefined, hidden ? 404 : 200)
     }
     assert.deepEqual((await call('admin/stats', admin)).data, {
+      activeUsers: 3,
+      suspendedUsers: 0,
+      rejectedProjects: 1,
+      resolvedReports: 2,
       users: 3,
       students: 1,
       buyers: 1,

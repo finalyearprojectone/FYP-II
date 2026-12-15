@@ -1,0 +1,58 @@
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { LayoutDashboard, Users, Layers, MessagesSquare, Flag, UserRound, Clock, LogOut, Sun, Moon } from 'lucide-react'
+import { Avatar, type AvatarUser } from '@/components/avatar'
+import { AccountRoleBadge } from './account-role-badge'
+import './admin-sidebar.css'
+
+const links = [
+  ['Overview', 'Overview', LayoutDashboard],
+  ['Members', 'User management', Users],
+  ['Projects', 'Project management', Layers],
+  ['Pending', 'Pending approvals', Clock],
+  ['Community', 'Community moderation', MessagesSquare],
+  ['Reports', 'Reports management', Flag],
+] as const
+
+type Props = {
+  user: AvatarUser
+  logout: () => void
+  notice: string
+  brand: React.ReactNode
+  dark: boolean
+  toggleTheme: () => void
+  children: React.ReactNode
+}
+
+export function AdminLayout({user, logout, notice, brand, dark, toggleTheme, children}: Props) {
+  const path = usePathname()
+  return (
+    <div className="admin-frame">
+      <header className="topbar">
+        <div className="shell admin-bar">
+          {brand}
+          <AccountRoleBadge role="ADMIN" />
+          <button className="icon-button" onClick={toggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
+            {dark ? <Sun /> : <Moon />}
+          </button>
+          <Link className="person" href="/profile" aria-label="My profile"><Avatar user={user} /><span>{user.name}</span></Link>
+          <button className="button button-secondary desktop-signout" onClick={logout}><LogOut />Sign Out</button>
+        </div>
+        {notice && <p role="alert">{notice}</p>}
+      </header>
+      <div className="shell admin-workspace">
+        <nav className="admin-rail" aria-label="Dashboard sections">
+          <span className="section-kicker">{user.name}</span>
+          {links.map(([id,label,Icon]) => (
+            <a key={id} href={(path === '/admin' ? '' : '/admin') + '#' + id}>
+              <Icon size={18} />{label}
+            </a>
+          ))}
+          <Link href="/profile"><UserRound size={18} />My profile</Link>
+          <button className="link-button" onClick={logout}><LogOut size={18} />Sign Out</button>
+        </nav>
+        <div className="admin-content">{children}</div>
+      </div>
+    </div>
+  )
+}

@@ -52,7 +52,7 @@ Edit **backend/.env** locally. The root **.env.example** is the backend template
 | `OTP_SECRET` | Separate random secret of at least 32 characters for verification and recovery codes |
 | `WEB_ORIGIN`, `API_PORT` | Exact browser origin without a trailing slash and Express port. Defaults are `http://localhost:3000` and `4000`. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Mail host, port, authorized account, SMTP credential and approved sender. Use port 465 for implicit TLS or 587 with STARTTLS. |
-| `FOUNDRY_ADMIN_EMAIL` | Optional one-time promotion of an existing verified, active account |
+| `FOUNDRY_ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Private [administrator creation](docs/ADMIN_SETUP_GUIDE.md) inputs. Use an unused email. |
 | `FOUNDRY_AI_MODEL`, `AI_GATEWAY_API_KEY` | Optional Gateway model override and server-side AI Gateway authentication |
 | `TEST_DATABASE_URL` | Optional for development. Tests and demos read the shell first, then `backend/.env`. Use a dedicated local `foundry_test` database. |
 
@@ -73,9 +73,9 @@ The API seeds built-in categories on startup. Profile photos are stored in Postg
 
 Start PostgreSQL before the API. On Windows, Foundry can restart a matching [existing local development cluster](docs/FATIMA_BACKEND.md#windows-development-startup) when Prisma cannot reach it. A fresh clone needs its own PostgreSQL server. If your local database lives under `node_modules`, back it up outside the dependency tree before reinstalling dependencies.
 
-Run `pnpm dev:api` in one terminal and `pnpm dev` in another, both from the root. Visit [Foundry](http://localhost:3000) and check [API health](http://localhost:4000/api/health). If a write fails, check that the address in the browser exactly matches `WEB_ORIGIN`.
+Run `pnpm dev:api` in one terminal and `pnpm dev` in another, both from the root. Visit [Foundry](http://localhost:3000) and check [API health](http://localhost:4000/api/health). With the default local origin, the development API also accepts port 3001 if Next.js switches ports. In production, set `WEB_ORIGIN` to the exact frontend origin.
 
-Register and verify your email before signing in. To bootstrap an administrator, set `FOUNDRY_ADMIN_EMAIL` to the verified address, run `pnpm --dir backend admin:promote`, then clear that setting.
+Ordinary registration requires email verification. To create a separate administrator, follow the [administrator guide](docs/ADMIN_SETUP_GUIDE.md) and run `pnpm --dir backend admin:create`. The shared `/sign-in` page sends administrators to `/admin` and members to `/dashboard`.
 
 ## Checks and production commands
 

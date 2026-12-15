@@ -1,17 +1,22 @@
 'use client'
 
 import { useDecision } from '@/components/decision'
-import { Users, Layers, Clock, MessagesSquare, CheckCircle, Flag, GraduationCap, Building2, ShoppingBag } from 'lucide-react'
+import { Users, Layers, MessagesSquare, Flag, Clock, ArrowUpRight, ShieldCheck, ChevronDown } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { apiRequest } from '@/lib/api'
 import { AccountRoleBadge } from '@/modules/fatima/components/account-role-badge'
 import type { UserRole } from '@/modules/fatima/types'
 
+type Activity = { id: string; createdAt: string; name?: string; title?: string; reason?: string; status?: string }
 type Stats = {
+  activeUsers: number
+  suspendedUsers: number
+  rejectedProjects: number
+  resolvedReports: number
   students: number
   buyers: number
   communityMembers: number
@@ -73,7 +78,7 @@ function useList<T>(path: string, enabled: boolean) {
         {list.isLoading && <span>Loading...</span>}
         {!list.isLoading &&
           rows?.data.length === 0 &&
-          (page === 1 && path === '/admin/reports?status=OPEN' ? (
+          (page === 1 && path === '/admin/reports?status=PENDING' ? (
             <EmptyState
               kind="reports"
               title="All clear!"
@@ -112,8 +117,16 @@ export default function AdminPage() {
   const [notice, setNotice] = useState('')
   const [filters, setFilters] = useState('')
   const [status, setStatus] = useState('PENDING')
-  const [reportStatus, setReportStatus] = useState('OPEN')
-  const stats = useSWR('/admin/stats', (path) => apiRequest<{ data: Stats }>(path), {
+  useEffect(() => {
+    const pending = () => {
+      if (location.hash === '#Pending') setStatus('PENDING')
+    }
+    pending()
+    window.addEventListener('hashchange', pending)
+    return () => window.removeEventListener('hashchange', pending)
+  }, [])
+  const [reportStatus, setReportStatus] = useState('PENDING')
+  const stats = useSWR('/admin/stats', (path) => apiRequest<{ data: Stats; recent: Record<string, Activity[]> }>(path), {
     shouldRetryOnError: false,
   })
   const projects = useList<Project>('/admin/projects?status=' + status, !!stats.data)
@@ -129,7 +142,7 @@ export default function AdminPage() {
     try {
       await apiRequest(path, { method: 'PATCH', body: JSON.stringify(body) })
       setNotice('Changes saved.')
-      const changed = path.startsWith('/users/') ? [users]
+      const changed = path.startsWith('/users/') ? [users, stats]
         : path.startsWith('/admin/projects/') ? [projects, reports, stats]
         : path.startsWith('/admin/reports/') ? [reports, stats]
         : [reports, challenges]
@@ -171,15 +184,15 @@ export default function AdminPage() {
         <Link href="/sign-in">Sign in</Link>
       </main>
     )
-  if (!stats.data) return <main className="subpage">Checking access...</main>
+  if (!stats.data) return <main className="session-loading" role="status">Loading administration…</main>
+  const totals = stats.data.data
+  const pending = totals.pendingProjects + totals.openReports
+  const activity = Object.values(stats.data.recent).flat()
+    .sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
   return (
     <main className="subpage">
-      <div className="shell">
-        <Link href="/dashboard" className="back-link">
-          ← Dashboard
-        </Link>
-        <span className="section-kicker">Platform administration</span>
-        <h1>Admin dashboard</h1>
+      <div id="Overview">
+        <h1 className="overview-title">Admin overview</h1>
         {saving && <p role="status">Saving changes…</p>}
         {[stats.error, projects.error, reports.error, challenges.error, users.error].some(Boolean) && (
           <p className="status-box" role="alert">
@@ -196,47 +209,52 @@ export default function AdminPage() {
             {error}
           </p>
         )}
-        <section className="admin-stats" aria-label="Platform statistics">
-          {Object.entries(stats.data?.data ?? {}).map(([label, value]) => (
-            <article className="stat-card" key={label}>
-              {
-                [
-                  <Users key="users" />,
-                  <GraduationCap key="students" />,
-                  <ShoppingBag key="buyers" />,
-                  <Building2 key="communityMembers" />,
-                  <Layers key="projects" />,
-                  <Clock key="pending" />,
-                  <MessagesSquare key="challenges" />,
-                  <CheckCircle key="approved" />,
-                  <Flag key="reports" />,
-                ][
-                  [
-                    'users',
-                    'students',
-                    'buyers',
-                    'communityMembers',
-                    'projects',
-                    'pendingProjects',
-                    'challenges',
-                    'approvedProjects',
-                    'openReports',
-                  ].indexOf(label)
-                ]
-              }
-              <strong>{value}</strong>
-              <span>{label === 'communityMembers' ? 'organizations / community' :
-                label.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}</span>
-            </article>
-          ))}
-        </section>
-        <nav className="jump" aria-label="Dashboard sections">
-          {['Projects', 'Community', 'Reports', 'Members'].map((label) => (
-            <a key={label} href={'#' + label}>
-              {label}
+        <section className="review-banner" aria-label="Review queue">
+          <div className="review-heading">
+            <ShieldCheck aria-hidden="true" />
+            <div>
+              <h2>{pending ? pending + (pending === 1 ? ' item needs review' : ' items need review') : "You're all caught up!"}</h2>
+              <p>{pending ? 'Choose a queue to start reviewing.' : 'No projects or reports are waiting for review.'}</p>
+            </div>
+          </div>
+          <div className="review-links">
+            <a href="#Pending" onClick={() => setStatus('PENDING')}>
+              <Clock /><span>Pending approvals</span><strong>{totals.pendingProjects}</strong><ArrowUpRight />
             </a>
-          ))}
-        </nav>
+            <a href="#Reports" onClick={() => setReportStatus('PENDING')}>
+              <Flag /><span>Pending reports</span><strong>{totals.openReports}</strong><ArrowUpRight />
+            </a>
+          </div>
+        </section>
+        <section className="platform-summary" aria-label="Platform statistics">
+          <div className="summary-line">
+            <a href="#Members"><Users /><strong>{totals.users}</strong>Users</a>
+            <a href="#Projects"><Layers /><strong>{totals.projects}</strong>Projects</a>
+            <a href="#Community"><MessagesSquare /><strong>{totals.challenges}</strong>Challenges</a>
+          </div>
+          <details>
+            <summary>View breakdown <ChevronDown size={18} /></summary>
+            <dl>
+              {[
+                ['Active users', totals.activeUsers], ['Suspended users', totals.suspendedUsers],
+                ['Students', totals.students], ['Buyers', totals.buyers],
+                ['Organizations / community', totals.communityMembers],
+                ['Approved projects', totals.approvedProjects], ['Rejected projects', totals.rejectedProjects],
+                ['Resolved reports', totals.resolvedReports],
+              ].map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
+            </dl>
+          </details>
+        </section>
+        <details className="recent-activity">
+          <summary>Recent activity <ChevronDown size={18} /></summary>
+          {!activity.length && <p>No recent activity.</p>}
+          {activity.map(row => <p key={row.id}>
+            <span>{row.name ? 'New member' : row.title ? 'Project' : 'Report'}</span>
+            <strong>{row.name ?? row.title ?? row.reason}</strong>
+            <small>{row.status?.toLowerCase()} {new Date(row.createdAt).toLocaleDateString()}</small>
+          </p>)}
+        </details>
+        <div id="Pending" />
         <section className="admin-section" id="Projects">
           <h2>Project review</h2>
           <select aria-label="Project status" value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -293,6 +311,7 @@ export default function AdminPage() {
             value={reportStatus}
             onChange={(e) => setReportStatus(e.target.value)}
           >
+            <option value="PENDING">Awaiting resolution</option>
             {['OPEN', 'REVIEWED', 'RESOLVED', 'DISMISSED'].map((s) => (
               <option key={s}>{s}</option>
             ))}

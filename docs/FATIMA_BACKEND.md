@@ -32,15 +32,13 @@ pnpm.cmd --dir backend db:generate
 pnpm.cmd dev:api
 ```
 
-Start the UI in a second terminal with `pnpm.cmd dev`. Open http://localhost:3000. Startup seeds the existing category taxonomy. Register the account you control before promotion. Only verified, active accounts can be promoted.
+Start the UI in a second terminal with `pnpm.cmd dev`. Open http://localhost:3000. Startup seeds the existing category taxonomy. For a dedicated administrator, configure an unused email and password as described in the [administrator guide](ADMIN_SETUP_GUIDE.md).
 
 ```powershell
-$env:FOUNDRY_ADMIN_EMAIL = Read-Host 'Verified account email'
-pnpm.cmd --dir backend admin:promote
-Remove-Item Env:FOUNDRY_ADMIN_EMAIL
+pnpm.cmd --dir backend admin:create
 ```
 
-Refresh the dashboard after promotion. Never expose this script through HTTP.
+The script never modifies existing accounts. It has no HTTP endpoint.
 
 **Existing databases** require a schema check first. Back up the database. The repository initially had no migration history. Compare the live schema against `backend/prisma/migrations/0_initial/migration.sql`. Only if it already matches that baseline and has no prior history, run `pnpm.cmd --dir backend exec prisma migrate resolve --applied 0_initial` once before the deployment commands. If a different migration history exists, reconcile it with the database owner before applying the additive 1_fatima SQL. Never mark an unverified schema as applied.
 
@@ -111,12 +109,12 @@ Paths below are relative to /api on Express or /api/proxy in the browser. Send J
 | Participant | GET /conversations/:id?page=1&limit=50 | Newest page first, chronological within each page, pagination.hasMore. Limit 1 to 100 |
 | Participant | POST /conversations/:id/messages | body of 1 to 5000 trimmed characters |
 | Member | POST /reports | One target ID, reason of 5 to 200 characters and optional details up to 2000 |
-| Admin | GET /admin/stats | users, students, buyers, communityMembers, projects, pendingProjects, approvedProjects, challenges, openReports |
+| Admin | GET /admin/stats | data contains users, students, buyers, communityMembers, activeUsers, suspendedUsers, projects, pendingProjects, approvedProjects, rejectedProjects, challenges, openReports and resolvedReports. recent contains the latest three registrations, submissions and reports per group. |
 | Admin | GET /users and GET /users/:id | q searches name and email. Optional role, status active or suspended, page and limit |
 | Admin | PATCH /users/:id/suspension | suspended boolean. All admins are protected |
 | Admin | GET /admin/projects and PATCH /admin/projects/:id/status | Filter by status. Approve or reject with optional rejectionReason up to 300 characters |
 | Admin | GET /admin/challenges | Includes hidden posts |
-| Admin | GET /admin/reports and GET /admin/reports/:id | Optional status filter on list. Includes reported content |
+| Admin | GET /admin/reports and GET /admin/reports/:id | The list accepts OPEN, REVIEWED, RESOLVED or DISMISSED as status. Use `?status=PENDING` for OPEN and REVIEWED together. Omit status for all reports. |
 | Admin | PATCH /admin/reports/:id/status | REVIEWED, RESOLVED or DISMISSED |
 | Admin | PATCH /admin/challenges/:id/moderation and PATCH /admin/comments/:id/moderation | hidden boolean replaces permanent removal from the moderation panel |
 

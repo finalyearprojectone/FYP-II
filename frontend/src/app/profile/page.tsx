@@ -49,7 +49,7 @@ export default function ProfilePage() {
   return (
     <main className="subpage">
       <div className="shell narrow-shell">
-        <Link href="/dashboard" className="back-link">
+        <Link href={user?.role === 'ADMIN' ? '/admin' : '/dashboard'} className="back-link">
           ← Dashboard
         </Link>
         <span className="section-kicker">Your account</span>

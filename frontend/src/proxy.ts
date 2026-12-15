@@ -2,7 +2,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname
   const guest = ['/', '/sign-in', '/sign-up'].includes(path)
-  const redirect = (to: string) => NextResponse.redirect(new URL(to, request.url))
+  // A redirect chosen for one session must never be replayed after logout or a role change.
+  const redirect = (to: string) => NextResponse.redirect(new URL(to, request.url), {
+    headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie' },
+  })
   const token = request.cookies.get('foundry_session')
   if (path === '/reset-password')
     return request.cookies.has('foundry_reset') ? NextResponse.next() : redirect('/forgot-password')
@@ -15,7 +18,9 @@ export async function proxy(request: NextRequest) {
     if (response.status === 401) return guest ? NextResponse.next() : redirect('/sign-in')
     if (!response.ok) throw Error()
     const { data } = await response.json()
-    if (guest || (path === '/admin' && data.user.role !== 'ADMIN')) return redirect('/dashboard')
+    if (guest) return redirect(data.user.role === 'ADMIN' ? '/admin' : '/dashboard')
+    if (path === '/admin' && data.user.role !== 'ADMIN') return redirect('/dashboard')
+    if (path === '/dashboard' && data.user.role === 'ADMIN') return redirect('/admin')
     const page = NextResponse.next()
     page.headers.set('Cache-Control', 'private, no-store')
     return page

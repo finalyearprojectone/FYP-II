@@ -16,7 +16,9 @@ adminRoutes.get(
   '/stats',
   asyncHandler(async (_req, res) => {
     const roleTotals = prisma.user.groupBy({ by: ['role'], _count: true })
-    const [roles, projects, pendingProjects, challenges, approvedProjects, openReports] =
+    const recent = { take: 3, orderBy: { createdAt: 'desc' } } as const
+    const [roles, projects, pendingProjects, challenges, approvedProjects, openReports,
+      suspendedUsers, rejectedProjects, resolvedReports, registrations, submissions, reports] =
       await prisma.$transaction([
         roleTotals,
         prisma.project.count(),
@@ -24,6 +26,13 @@ adminRoutes.get(
         prisma.challenge.count(),
         prisma.project.count({ where: { status: 'APPROVED' } }),
         prisma.report.count({ where: { status: { in: ['OPEN', 'REVIEWED'] } } }),
+        prisma.user.count({ where: { isSuspended: true } }),
+        prisma.project.count({ where: { status: 'REJECTED' } }),
+        prisma.report.count({ where: { status: 'RESOLVED' } }),
+        prisma.user.findMany({ ...recent, select: { id: true, name: true, createdAt: true } }),
+        prisma.project.findMany({ ...recent, where: { status: { in: ['PENDING', 'APPROVED', 'REJECTED'] } },
+          select: { id: true, title: true, status: true, createdAt: true } }),
+        prisma.report.findMany({ ...recent, select: { id: true, reason: true, status: true, createdAt: true } }),
       ])
     const counts = Object.fromEntries(roles.map(({ role, _count }) => [role, _count]))
     const users = roles.reduce((sum, row) => sum + row._count, 0)
@@ -31,7 +40,8 @@ adminRoutes.get(
       users, students: counts.STUDENT ?? 0, buyers: counts.BUYER ?? 0,
       communityMembers: counts.COMMUNITY_MEMBER ?? 0,
       projects, pendingProjects, challenges, approvedProjects, openReports,
-    } })
+      activeUsers: users - suspendedUsers, suspendedUsers, rejectedProjects, resolvedReports,
+    }, recent: { registrations, submissions, reports } })
   }),
 )
 
@@ -117,9 +127,9 @@ const reportContent = {
 adminRoutes.get(
   '/reports',
   asyncHandler(async (req, res) => {
-    const status = z.enum(['OPEN', 'REVIEWED', 'RESOLVED', 'DISMISSED']).optional().parse(req.query.status)
+    const status = z.enum(['PENDING', 'OPEN', 'REVIEWED', 'RESOLVED', 'DISMISSED']).optional().parse(req.query.status)
     const data = await prisma.report.findMany({
-      where: { status },
+      where: { status: status === 'PENDING' ? { in: ['OPEN', 'REVIEWED'] } : status },
       include: reportContent,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       ...paging(req.query.page),

@@ -1,19 +1,19 @@
 'use client'
 import { useSignOut } from '@/modules/fatima/components/use-sign-out'
 import { ProfileMenu } from './profile-menu'
+import { AdminLayout } from '@/modules/fatima/components/admin-sidebar'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useEffect, useRef } from 'react'
 import useSWR from 'swr'
 import { Menu, Moon, Sun, X, ArrowUpRight, Sparkles, LogOut } from 'lucide-react'
 import { useTheme } from './theme-provider'
-import { apiRequest } from '@/lib/api'
 
-export function Brand({ signedIn = false }: { signedIn?: boolean }) {
+export function Brand({ signedIn = false, admin = false }: { signedIn?: boolean; admin?: boolean }) {
   return (
     <Link
       className="brand"
-      href={signedIn ? '/dashboard' : '/'}
+      href={admin ? '/admin' : signedIn ? '/dashboard' : '/'}
       aria-label={signedIn ? 'Dashboard' : 'Foundry home'}
     >
       <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden>
@@ -24,18 +24,24 @@ export function Brand({ signedIn = false }: { signedIn?: boolean }) {
     </Link>
   )
 }
-type Session = { data: { user: { id: string; name: string; imageUrl: string | null } } }
-export function AppNavigation() {
+type Session = { data: { user: { id: string; name: string; imageUrl: string | null; role: string } } }
+export function AppNavigation({ children }: { children: React.ReactNode }) {
   const path = usePathname()
   const [open, setOpen] = useState(false)
   const { notice, logout } = useSignOut()
   const trigger = useRef<HTMLButtonElement>(null)
   const { dark, toggleTheme } = useTheme()
-  const { data, error } = useSWR('session', () => apiRequest<Session | null>('/auth/session?optional=1'), {
+  const { data, error, isLoading } = useSWR('session', async () => {
+    const response = await fetch('/api/proxy/auth/session?optional=1', { cache: 'no-store' })
+    if (response.status === 401) return null
+    if (!response.ok) throw Error('Session unavailable')
+    return response.json() as Promise<Session | null>
+  }, {
     shouldRetryOnError: false,
-    revalidateOnFocus: false,
+    revalidateOnFocus: true,
   })
   const user = error ? null : data?.data.user
+  const dashboard = user?.role === 'ADMIN' ? '/admin' : '/dashboard'
   useEffect(() => {
     setOpen(false)
   }, [path])
@@ -60,6 +66,19 @@ export function AppNavigation() {
       window.removeEventListener('storage', sync)
     }
   }, [])
+  if (isLoading || data === undefined && !error)
+    return <div className="shell session-loading" role="status">Loading Foundry…</div>
+  if (error) return <main className="subpage shell" role="alert">
+    Could not verify your session. <a href="/sign-in">Return to sign in</a>
+  </main>
+  if (!user && ['/dashboard','/admin','/profile','/messages','/my-projects','/my-bids'].includes(path))
+    return <main className="shell subpage"><a href="/sign-in">Session ended. Sign in again</a></main>
+  if (user?.role === 'ADMIN') return (
+    <AdminLayout user={user} logout={logout} notice={notice}
+      brand={<Brand signedIn admin />} dark={dark} toggleTheme={toggleTheme}>
+      {children}
+    </AdminLayout>
+  )
   const items = links.map(([href, label]) => (
     <Link
       key={href}
@@ -101,7 +120,7 @@ export function AppNavigation() {
             {user ? (
               <>
                 <ProfileMenu key={path} user={user} logout={logout} />
-                <Link className="button button-primary" href="/dashboard">
+                <Link className="button button-primary" href={dashboard}>
                   Dashboard
                 </Link>
                 <button className="icon-button desktop-signout" aria-label="Sign Out" onClick={logout}>
@@ -136,7 +155,7 @@ export function AppNavigation() {
             {items}
             {user ? (
               <>
-                <Link href="/dashboard">Dashboard</Link>
+                <Link href={dashboard}>Dashboard</Link>
                 <Link href="/profile">Profile</Link>
 
                 <button onClick={logout}>Sign Out</button>
@@ -152,6 +171,7 @@ export function AppNavigation() {
         {notice && <p role="alert">{notice}</p>}
       </header>
       <div id="content" tabIndex={-1} />
+      {children}
     </>
   )
 }

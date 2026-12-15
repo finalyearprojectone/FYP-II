@@ -58,11 +58,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setBusy(true)
     setError('')
     try {
-      const { data } = await submitAuth<Flow>(mode, Object.fromEntries(new FormData(e.currentTarget)))
+      const fields = Object.fromEntries(new FormData(e.currentTarget))
       if (mode === 'login') {
-        window.location.replace('/dashboard')
+        const { data } = await submitAuth<{ user: { role: string } }>(mode, fields)
+        window.location.replace(data.user.role === 'ADMIN' ? '/admin' : '/dashboard')
         return
       }
+      const { data } = await submitAuth<Flow>(mode, fields)
       if (reset) {
         setSuccess(true)
         return

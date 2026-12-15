@@ -70,8 +70,8 @@ The seed also adds a comment, a project-linked conversation and message, and ope
 
 1. Run the browser command to demonstrate automated registration, six-digit verification and recovery. Interactive seed mode captures mail internally without displaying codes. Use authorized real email only in a separately configured development installation. Check that the old password fails.
 2. Sign in as a student, open Profile, edit the bio, preview a PNG or JPEG, save and reload. Try changing and removing the image.
-3. Submit a listing from My Projects. Review it as admin. Approve one, reject another with a reason and check both My Projects and the public catalog.
+3. Submit listings from My Projects. Sign in as admin and confirm you land on `/admin`. Check **View breakdown** and **Recent activity**, then open pending approvals. Approve one listing and reject another with a reason. Sign back in as the owner and check `/dashboard`, My Projects and the public catalog.
 4. Open the approved project as the buyer. Contact the creator, send a question, reply as the student, refresh the buyer inbox and compare timestamps.
-5. Report a discussion and comment from a signed-in account. As admin inspect the reported text, hide and restore it, resolve one and dismiss the other. Filter by closed status.
+5. Report a discussion and comment from a signed-in account. As admin, open the reports shortcut and confirm **Awaiting resolution** includes open and reviewed reports. Inspect the reported text, hide and restore it, resolve one report and dismiss the other. Check each closed status separately.
 6. Suspend the buyer in Members. Refresh a protected page in the buyer browser. Restore access, log in again and repeat the check.
 7. Search for a nonexistent member and open Messages as the community account. Compare empty states against the loading and error states. Check keyboard focus, the mobile menu, both themes and reduced motion.

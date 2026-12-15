@@ -18,11 +18,26 @@ import { connectDatabase, startupFailure } from './database/startup.js'
 import { once } from 'node:events'
 
 export const app = express()
-const origin = process.env.WEB_ORIGIN ?? 'http://localhost:3000'
+const origin = new URL(process.env.WEB_ORIGIN ?? 'http://localhost:3000')
+const webOrigins = new Set([origin.origin])
+// Next can use port 3001 when the default development port is busy.
+if (process.env.npm_lifecycle_event === 'dev' &&
+    (!process.env.NODE_ENV || process.env.NODE_ENV === 'development') &&
+    ['localhost', '127.0.0.1'].includes(origin.hostname)) {
+  const ports = origin.port === '3000' ? ['3000', '3001'] : [origin.port]
+  for (const hostname of ['localhost', '127.0.0.1']) {
+    for (const port of ports) {
+      const local = new URL(origin.origin)
+      local.hostname = hostname
+      local.port = port
+      webOrigins.add(local.origin)
+    }
+  }
+}
 app.disable('x-powered-by')
 app.use(
   cors({
-    origin,
+    origin: [...webOrigins],
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
     allowedHeaders: ['Content-Type'],
@@ -32,7 +47,7 @@ app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store')
   if (
     !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-    ((req.headers.origin && req.headers.origin !== origin) ||
+    ((req.headers.origin && !webOrigins.has(req.headers.origin)) ||
       req.headers['sec-fetch-site'] === 'cross-site' ||
       (!req.headers.origin && req.headers['sec-fetch-site'] === 'same-site'))
   ) {

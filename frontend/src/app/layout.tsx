@@ -38,8 +38,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         />
         <ThemeProvider>
           <Decisions>
-            <AppNavigation />
-            {children}
+            <AppNavigation>{children}</AppNavigation>
           </Decisions>
         </ThemeProvider>
         {process.env.VERCEL === '1' && <Analytics />}
