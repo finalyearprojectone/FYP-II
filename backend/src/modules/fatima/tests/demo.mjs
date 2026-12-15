@@ -69,6 +69,10 @@ try {
     }}))
   }
   const projectId = projects[0].id
+  await prisma.auction.create({ data: {
+    projectId, status: 'ACTIVE', startingBid: 100, endsAt: new Date(Date.now() + 86400000),
+    bids: { create: { bidderId: buyer.id, amount: 125 } },
+  } })
   const ids = [owner.id,buyer.id].sort()
   await prisma.conversation.create({data:{
     projectId, participantKey: JSON.stringify([projectId,...ids]), members:{connect:ids.map(id=>({id}))},

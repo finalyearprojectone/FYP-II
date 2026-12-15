@@ -4,7 +4,7 @@ import { ChevronDown, UserRound, MessagesSquare, LogOut } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar, type AvatarUser } from './avatar'
 
-export function ProfileMenu({ user, logout }: { user: AvatarUser; logout: () => void }) {
+export function ProfileMenu({ user, logout, shortcuts }: { shortcuts?: string[][]; user: AvatarUser; logout: () => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -53,6 +53,7 @@ export function ProfileMenu({ user, logout }: { user: AvatarUser; logout: () => 
             <UserRound />
             Edit profile
           </Link>
+          {shortcuts?.slice(0,3).map(([url,label]) => <Link key={url} href={url}>{label}</Link>)}
           <Link href="/messages">
             <MessagesSquare />
             Messages

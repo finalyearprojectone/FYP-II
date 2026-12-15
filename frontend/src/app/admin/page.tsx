@@ -126,6 +126,7 @@ export default function AdminPage() {
     return () => window.removeEventListener('hashchange', pending)
   }, [])
   const [reportStatus, setReportStatus] = useState('PENDING')
+  const { data: session } = useSWR<{data:{user:{name:string}}}>("session", null)
   const stats = useSWR('/admin/stats', (path) => apiRequest<{ data: Stats; recent: Record<string, Activity[]> }>(path), {
     shouldRetryOnError: false,
   })
@@ -192,6 +193,7 @@ export default function AdminPage() {
   return (
     <main className="subpage">
       <div id="Overview">
+        <span className="section-kicker">Welcome, {session?.data.user.name}</span>
         <h1 className="overview-title">Admin overview</h1>
         {saving && <p role="status">Saving changes…</p>}
         {[stats.error, projects.error, reports.error, challenges.error, users.error].some(Boolean) && (

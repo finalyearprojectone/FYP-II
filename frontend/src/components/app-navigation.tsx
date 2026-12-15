@@ -1,4 +1,5 @@
 'use client'
+import { dashboardFor, workspaceFor } from '@/modules/fatima/dashboard'
 import { useSignOut } from '@/modules/fatima/components/use-sign-out'
 import { ProfileMenu } from './profile-menu'
 import { AdminLayout } from '@/modules/fatima/components/admin-sidebar'
@@ -41,7 +42,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
     revalidateOnFocus: true,
   })
   const user = error ? null : data?.data.user
-  const dashboard = user?.role === 'ADMIN' ? '/admin' : '/dashboard'
+  const dashboard = dashboardFor(user?.role ?? '')
   useEffect(() => {
     setOpen(false)
   }, [path])
@@ -49,7 +50,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
     ['/projects', 'Projects'],
     ['/challenges', 'Challenges'],
     ['/recommendations', 'AI matches'],
-    ['/auctions', 'Auctions'],
+    user?.role === 'COMMUNITY_MEMBER' ? ['/challenges/new', 'Post challenge'] : ['/auctions', 'Auctions'],
     user ? ['/messages', 'Messages'] : ['/#how', 'How it works'],
   ]
   useEffect(() => {
@@ -119,7 +120,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
             </button>
             {user ? (
               <>
-                <ProfileMenu key={path} user={user} logout={logout} />
+                <ProfileMenu shortcuts={workspaceFor(user.role)?.links} key={path} user={user} logout={logout} />
                 <Link className="button button-primary" href={dashboard}>
                   Dashboard
                 </Link>
@@ -156,6 +157,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
             {user ? (
               <>
                 <Link href={dashboard}>Dashboard</Link>
+                {workspaceFor(user.role)?.links.filter(([url]) => !links.some(([href]) => href === url)).map(([url,label]) => <Link key={url} href={url}>{label}</Link>)}
                 <Link href="/profile">Profile</Link>
 
                 <button onClick={logout}>Sign Out</button>

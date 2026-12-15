@@ -36,6 +36,7 @@ All auction records are interest signals only. No endpoint handles payments, esc
 - `POST /auth/email-availability`, `POST /auth/register`, `POST /auth/verify`, `POST /auth/resend`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/session`.
 - `POST /users/me/photo` accepts the multipart field `photo`. `DELETE /users/me/photo` removes the signed-in user's photo. `GET /users/photos/:filename` serves the active public WebP. See [profile photo storage and limits](docs/FATIMA_BACKEND.md#profile-photos).
 - `GET/PATCH /users/me` — current user’s profile.
+- `GET /users/me/discussions` requires a signed-in `COMMUNITY_MEMBER`. It returns the account’s visible challenges with comment counts, the three latest visible responses from other users and the total number of such responses.
 - `POST /conversations/start`, `GET /conversations`, `GET /conversations/:id`, `POST /conversations/:id/messages` — account-based messaging, restricted to conversation members.
 - `POST /reports` — report exactly one project, challenge or comment.
 - Admin-only: `GET /admin/stats`, `GET /admin/projects`, `PATCH /admin/projects/:id/status`, `GET /admin/challenges`, `PATCH /admin/challenges/:id/moderation`, `PATCH /admin/comments/:id/moderation`, `GET /admin/reports`, `GET /admin/reports/:id`, `PATCH /admin/reports/:id/status`, `GET /users`, `GET /users/:id`, `PATCH /users/:id/suspension`.

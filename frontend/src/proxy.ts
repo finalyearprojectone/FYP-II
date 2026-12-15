@@ -1,3 +1,4 @@
+import { dashboardFor } from '@/modules/fatima/dashboard'
 import { NextResponse, type NextRequest } from 'next/server'
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname
@@ -18,7 +19,7 @@ export async function proxy(request: NextRequest) {
     if (response.status === 401) return guest ? NextResponse.next() : redirect('/sign-in')
     if (!response.ok) throw Error()
     const { data } = await response.json()
-    if (guest) return redirect(data.user.role === 'ADMIN' ? '/admin' : '/dashboard')
+    if (guest) return redirect(dashboardFor(data.user.role))
     if (path === '/admin' && data.user.role !== 'ADMIN') return redirect('/dashboard')
     if (path === '/dashboard' && data.user.role === 'ADMIN') return redirect('/admin')
     const page = NextResponse.next()

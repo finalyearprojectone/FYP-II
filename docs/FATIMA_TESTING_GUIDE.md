@@ -44,7 +44,7 @@ npm.cmd install --prefix .cache/qa --ignore-scripts --no-audit --no-fund playwri
 pnpm.cmd --dir backend exec tsx src/modules/fatima/tests/demo.mjs --browser
 ```
 
-Chrome must be installed, or set `$env:BROWSER_CHANNEL='msedge'` for Edge. Build the frontend first. Leave 3317 free. Tests use real Express, Prisma, the Next proxy, isolated PostgreSQL and loopback SMTP. The controlled SMTP failure test deliberately logs a generic request failure. OTPs stay in memory. The API suite checks invalid credentials, limits, race conditions, authorization, uploads, messaging, status changes and recovery. The browser script exercises real forms, navigation, cookie handling and page width. See the [audit matrix](FATIMA_FINAL_AUDIT.md) for results and limits.
+Chrome must be installed, or set `$env:BROWSER_CHANNEL='msedge'` for Edge. Build the frontend first. Leave 3317 free. Tests use real Express, Prisma, the Next proxy, isolated PostgreSQL and loopback SMTP. The controlled SMTP failure test deliberately logs a generic request failure. OTPs stay in memory. The API suite checks invalid credentials, limits, race conditions, authorization, uploads, messaging, status changes and recovery. The browser script exercises real forms, navigation, cookie handling and page width. On `/dashboard` it checks a rejection reason for the student, an active bid for the buyer and an incoming comment for the organization. The demo auction expires 24 hours after seeding. See the [audit matrix](FATIMA_FINAL_AUDIT.md) for results and limits.
 
 ## Interactive fictional accounts
 

@@ -1,4 +1,5 @@
 'use client'
+import { dashboardFor } from '@/modules/fatima/dashboard'
 import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, LoaderCircle } from 'lucide-react'
@@ -61,7 +62,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       const fields = Object.fromEntries(new FormData(e.currentTarget))
       if (mode === 'login') {
         const { data } = await submitAuth<{ user: { role: string } }>(mode, fields)
-        window.location.replace(data.user.role === 'ADMIN' ? '/admin' : '/dashboard')
+        window.location.replace(dashboardFor(data.user.role))
         return
       }
       const { data } = await submitAuth<Flow>(mode, fields)

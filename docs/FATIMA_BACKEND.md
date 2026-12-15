@@ -109,6 +109,7 @@ Paths below are relative to /api on Express or /api/proxy in the browser. Send J
 | Participant | GET /conversations/:id?page=1&limit=50 | Newest page first, chronological within each page, pagination.hasMore. Limit 1 to 100 |
 | Participant | POST /conversations/:id/messages | body of 1 to 5000 trimmed characters |
 | Member | POST /reports | One target ID, reason of 5 to 200 characters and optional details up to 2000 |
+| COMMUNITY_MEMBER | GET /users/me/discussions | Visible authored posts with comment counts, the latest three visible responses from other users and their total. The session determines ownership. |
 | Admin | GET /admin/stats | data contains users, students, buyers, communityMembers, activeUsers, suspendedUsers, projects, pendingProjects, approvedProjects, rejectedProjects, challenges, openReports and resolvedReports. recent contains the latest three registrations, submissions and reports per group. |
 | Admin | GET /users and GET /users/:id | q searches name and email. Optional role, status active or suspended, page and limit |
 | Admin | PATCH /users/:id/suspension | suspended boolean. All admins are protected |

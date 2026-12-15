@@ -38,3 +38,59 @@
   font-weight: 700;
   border-radius: var(--radius);
 }
+
+[data-workspace="BUYER"] .member-hero {
+  background: radial-gradient(ellipse at top right, #4285ff45, transparent 60%), var(--card);
+  border-radius: 28px 28px 0 0;
+}
+[data-workspace="COMMUNITY_MEMBER"] .member-hero {
+  background: radial-gradient(circle at 85% 0, #14b8a645, transparent 55%), var(--card);
+  border-inline-start: 5px solid #14b8a6;
+}
+.discovery-search, .role-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0 0 24px 24px;
+}
+.discovery-search :is(input,select) {
+  flex: 1 1 190px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--card);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.discovery-search input { flex-grow: 3; }
+.role-counts { border-radius: 18px; margin-block: 16px; align-items: center; }
+.role-counts strong { margin-right: auto; }
+.role-counts span, .workspace-row small {
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-weight: 700;
+}
+.workspace-row {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 22px;
+  border-radius: 20px;
+}
+.member-home :is(a,strong,h1) { min-width: 0; overflow-wrap: anywhere; }
+.member-home .personal-feeds a { grid-template-columns: minmax(0,1fr); gap: 6px; }
+.member-home section[id] { scroll-margin-top: 100px; }
+.post-list { max-height: 26rem; overflow: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .member-home :is(.workspace-row,.personal-feeds a) { transition: transform .2s, border-color .2s; }
+  .member-home :is(.workspace-row,.personal-feeds a):hover { transform: translateY(-3px); border-color: var(--accent); }
+  .member-home .session-loading { animation: dashboard-pulse 1s ease-in-out infinite alternate; background: var(--accent-soft); border-radius: 18px; }
+  @keyframes dashboard-pulse { to { opacity: .55; } }
+}

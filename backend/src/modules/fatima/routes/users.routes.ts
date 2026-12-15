@@ -7,6 +7,24 @@ import { asyncHandler } from '../../../shared/async-handler.js'
 
 export const userRoutes = Router()
 userRoutes.use(photoRoutes)
+
+userRoutes.get('/me/discussions', requireAuth, requireRole('COMMUNITY_MEMBER'), asyncHandler(async (req, res) => {
+  const authorId = req.user!.id
+  const visible = { authorId, hidden: false }
+  const received = { challenge: visible, hidden: false, authorId: { not: authorId } }
+  const [posts, responses, total] = await prisma.$transaction([
+    prisma.challenge.findMany({
+      where: visible, orderBy: { createdAt: 'desc' },
+      select: { id: true, title: true, _count: { select: { comments: { where: { hidden: false } } } } },
+    }),
+    prisma.comment.findMany({
+      where: received, orderBy: { createdAt: 'desc' }, take: 3,
+      select: { id: true, body: true, challengeId: true, author: { select: { name: true } }, challenge: { select: { title: true } } },
+    }),
+    prisma.comment.count({ where: received }),
+  ])
+  res.set('Cache-Control', 'private, no-store').json({ data: { posts, responses, total } })
+}))
 const profileInput = z
   .object({
     name: z.string().trim().min(2).max(80).optional(),

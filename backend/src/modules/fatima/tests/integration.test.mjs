@@ -160,6 +160,8 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     assert.equal(profile.bio, 'Hello')
     assert.equal(profile.email, undefined)
     await call('admin/stats', buyer, 'GET', undefined, 403)
+    await call('users/me/discussions', null, 'GET', undefined, 401)
+    await call('users/me/discussions', buyer, 'GET', undefined, 403)
     await call('users/' + owner.id, buyer, 'GET', undefined, 403)
     assert.equal((await call('users/' + owner.id, admin)).data.user.email, owner.email)
     await call('admin/projects', buyer, 'GET', undefined, 403)

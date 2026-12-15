@@ -75,7 +75,7 @@ Start PostgreSQL before the API. On Windows, Foundry can restart a matching [exi
 
 Run `pnpm dev:api` in one terminal and `pnpm dev` in another, both from the root. Visit [Foundry](http://localhost:3000) and check [API health](http://localhost:4000/api/health). With the default local origin, the development API also accepts port 3001 if Next.js switches ports. In production, set `WEB_ORIGIN` to the exact frontend origin.
 
-Ordinary registration requires email verification. To create a separate administrator, follow the [administrator guide](docs/ADMIN_SETUP_GUIDE.md) and run `pnpm --dir backend admin:create`. The shared `/sign-in` page sends administrators to `/admin` and members to `/dashboard`.
+Ordinary registration requires email verification. To create a separate administrator, follow the [administrator guide](docs/ADMIN_SETUP_GUIDE.md) and run `pnpm --dir backend admin:create`. The shared `/sign-in` page sends administrators to `/admin` and members to `/dashboard`. The session selects a student project studio, buyer search and bidding view, or organization discussion hub (`COMMUNITY_MEMBER`). Dashboard shortcuts leave existing publishing and bidding permissions unchanged.
 
 ## Checks and production commands
 
