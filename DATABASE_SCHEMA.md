@@ -5,7 +5,7 @@ PostgreSQL is the canonical store. Prisma models and constraints live in `backen
 ## Relationships
 
 - `User` owns projects and challenges; authors comments, messages, and bids; participates in conversations; and files reports.
-- `ProjectCategory` has many projects. `Project` has one owner, one category, many document metadata records, and at most one optional auction. Project status separates pending moderation from public approved discovery.
+- `ProjectCategory` has many projects. `Project` has one owner, one category, related cover, screenshot and document records, and at most one optional auction. Project status separates pending moderation from public approved discovery.
 - `ChallengeCategory` has many challenges. `Challenge` has one author, many comments, unique per-user votes, and reports. `Comment.parentId` represents nested replies without a separate reply table.
 - `Conversation` has multiple users and an ordered collection of messages; each message records its sender. Application services must verify conversation membership on every read and write.
 - `Auction` belongs to one project; bids belong to both an auction and a bidder. Auction data records bid intent only; it does not process or track financial transactions.
@@ -18,3 +18,7 @@ Foreign keys cascade only for dependent records (e.g. project documents and comm
 ## Profile photos
 
 Migration 3_profile_photo adds ProfilePhoto. Its primary key userId references User.id with cascading deletion. The unique filename identifies the active public WebP. The content column stores compressed binary bytes. User.imageUrl remains optional.
+
+## Project marketplace
+
+Migration `5_ariba_marketplace` adds `features`, `videoUrl` and `confirmedAt` to `Project`. Each `ProjectDocument` stores its file type in `kind`, visibility in `shared` and uploaded bytes in `content`. Existing URL records remain intact with private visibility and no stored bytes. Public file access requires a shared file, an approved project and an unsuspended owner. Deleting a project cascades to its files.

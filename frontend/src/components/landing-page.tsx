@@ -1,13 +1,11 @@
 'use client'
-import { EmptyState } from '@/components/empty-state'
+import { Browse } from '@/modules/ariba/pages/browse'
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import useSWR from 'swr'
 import {
   ArrowRight,
   Plus,
-  Bookmark,
-  Search,
   Sparkles,
   MessageCircle,
   Lightbulb,
@@ -19,30 +17,10 @@ import {
 } from 'lucide-react'
 import { Brand } from './app-navigation'
 import { Launch } from './launch'
-import { Badge, Cover } from './discovery'
+import { Badge } from './discovery'
 import { listChallenges } from '@/modules/rabia/services/challenges'
 import { ChallengeCard } from '@/modules/rabia/components/challenge-card'
 
-const examples = [
-  [
-    'FoodLoop',
-    'Sustainability',
-    'Connect cafés with nearby organizations that can put surplus food to good use.',
-    'food climate community',
-  ],
-  [
-    'AccessAble',
-    'Health & access',
-    'Find accessible routes through the city with audio guidance for low-vision commuters.',
-    'health accessibility transit app',
-  ],
-  [
-    'Classroom Cloud',
-    'Education',
-    'Download lessons at school and study at home, even without a reliable internet connection.',
-    'education learning school offline',
-  ],
-]
 const questions = [
   ['What’s the difference between a challenge and a project?',
     'A challenge describes a real problem people can discuss. A project showcases a solution a student has built. You can start with a challenge even if you don’t have a solution yet.'],
@@ -90,14 +68,6 @@ export function LandingPage() {
       observer.disconnect()
     }
   }, [data])
-  const [category, setCategory] = useState('All projects')
-  const [query, setQuery] = useState('')
-  const [saved, setSaved] = useState<string[]>([])
-  const matches = examples.filter(
-    (item) =>
-      (category === 'All projects' || item[1] === category) &&
-      item.join(' ').toLowerCase().includes(query.trim().toLowerCase()),
-  )
   return (
     <div id="home">
       <main ref={main}>
@@ -132,70 +102,14 @@ export function LandingPage() {
         <section className="section shell" id="projects">
           <div className="section-head">
             <div>
-              <span className="section-kicker">Example projects</span>
+              <span className="section-kicker">Approved projects</span>
               <h2>Project spotlight</h2>
             </div>
             <Link className="link-arrow" href="/projects">
               View all projects <ArrowRight />
             </Link>
           </div>
-          <div className="filter-row">
-            {['All projects', ...examples.map((p) => p[1])].map((item) => (
-              <button
-                key={item}
-                className="filter-pill"
-                aria-pressed={category === item}
-                onClick={() => setCategory(item)}
-              >
-                {item}
-              </button>
-            ))}
-            <label className="search-box">
-              <Search />
-              <input
-                placeholder="Search examples"
-                aria-label="Search example projects"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-          </div>
-          <div className="listing-grid">
-            {matches.map((item) => {
-              const [name, tag, summary] = item
-              const selected = saved.includes(name)
-              return (
-                <article className="listing-card sample" key={name}>
-                  <div className="cover">
-                    <Cover index={examples.indexOf(item)} />
-                    <Badge>{tag}</Badge>
-                    <button
-                      className="icon-button bookmark"
-                      aria-label={(selected ? 'Unsave ' : 'Save ') + name}
-                      aria-pressed={selected}
-                      onClick={() => setSaved(selected ? saved.filter((x) => x !== name) : [...saved, name])}
-                    >
-                      <Bookmark fill={selected ? 'currentColor' : 'none'} />
-                    </button>
-                  </div>
-                  <h3>{name}</h3>
-                  <p>{summary}</p>
-                </article>
-              )
-            })}
-          </div>
-          {!matches.length && (
-            <EmptyState
-              kind="projects"
-              title="No examples match"
-              description="Try another category or search term."
-              action="Clear Filters"
-              onAction={() => {
-                setQuery('')
-                setCategory('All projects')
-              }}
-            />
-          )}
+          <Browse spotlight />
         </section>
         <section className="section shell" id="challenges">
           <div className="section-head">

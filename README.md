@@ -6,7 +6,7 @@ Foundry connects students, project creators, buyers and organizations. Students 
 
 | Module | Owner | Responsibilities |
 | --- | --- | --- |
-| Projects | Areeba | Browse, filter, submit and manage project listings |
+| Projects | Areeba | Discover approved work and manage student listings, screenshots and documents |
 | Community | Rabia | Share real-world challenges and discuss potential solutions |
 | Recommendations and auctions | Laiba | Match requirements to projects, browse auctions and place bids |
 | Accounts and administration | Fatima | Email verification, password recovery, profiles, text and voice messages, notifications, approval and moderation |
@@ -54,6 +54,7 @@ Edit **backend/.env** locally. The root **.env.example** is the backend template
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Mail host, port, authorized account, SMTP credential and approved sender. Use port 465 for implicit TLS or 587 with STARTTLS. |
 | `FOUNDRY_ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Private [administrator creation](docs/ADMIN_SETUP_GUIDE.md) inputs. Use an unused email. |
 | `FOUNDRY_AI_MODEL`, `AI_GATEWAY_API_KEY` | Optional Gateway model override and server-side AI Gateway authentication |
+| `PROJECT_FILE_MB` | Optional per-file limit for project uploads in MiB. Defaults to 5 and accepts positive values up to 5. |
 | `TEST_DATABASE_URL` | Optional for development. Tests and demos read the shell first, then `backend/.env`. Use a dedicated local `foundry_test` database. |
 
 Generate each secret separately with a password manager. Keep real credentials out of source files, screenshots and issue reports. Only the optional server variable `API_INTERNAL_URL` belongs in **frontend/.env.local**. It defaults to `http://127.0.0.1:4000`. Update it if Express moves, then restart Next.js.
@@ -67,7 +68,11 @@ pnpm --dir backend db:generate
 pnpm --dir backend db:deploy
 ```
 
-The API seeds built-in categories on startup. Migration `4_messaging` adds `VoiceClip` and `Notification`. Include both tables and `ProfilePhoto` in PostgreSQL backups.
+The API seeds built-in categories on startup. Migration `4_messaging` adds `VoiceClip` and `Notification`. Migration `5_ariba_marketplace` adds project features, video links, ownership confirmation timestamps and uploaded files. Include `ProjectDocument`, `VoiceClip`, `Notification` and `ProfilePhoto` in PostgreSQL backups.
+
+### Project marketplace
+
+Browse approved listings at `/projects` by keyword, category, technology and expected price. Students manage their own submissions at `/my-projects`. Creating or editing a listing sends it for review. Supporting documents are private unless the owner enables sharing and the project is approved. See the [marketplace guide](backend/src/modules/ariba/README.md) for supported formats and upload limits.
 
 ### Messages and notifications
 
@@ -91,7 +96,8 @@ Ordinary registration requires email verification. To create a separate administ
 | `pnpm exec tsc -p frontend --noEmit` | Check web types |
 | `pnpm build:api` | Compile Express into backend/dist |
 | `pnpm build` | Build the Next.js application |
-| `pnpm --dir backend test` | Run the PostgreSQL integration suite |
+| `pnpm --dir backend test` | Run the shared PostgreSQL integration suite |
+| `pnpm --dir backend exec tsx --test src/modules/ariba/tests/market.test.mjs` | Run the isolated marketplace API tests. See the [marketplace testing guide](backend/src/modules/ariba/tests/README.md) for the Chrome suite. |
 | `pnpm --dir backend start` and `pnpm start` | Start both compiled applications in separate terminals |
 
 Configure `TEST_DATABASE_URL` once and start the test server before running `pnpm --dir backend test`. The [testing guide](docs/FATIMA_TESTING_GUIDE.md) covers isolated migrations, the local SMTP receiver, browser automation and fictional demo accounts. See the [audit matrix](docs/FATIMA_FINAL_AUDIT.md) for verified workflows and manual checks.

@@ -102,6 +102,9 @@ model ProjectCategory {
 }
 
 model Project {
+  features String[] @default([])
+  videoUrl String?
+  confirmedAt DateTime?
   rejectionReason String?
   conversations   Conversation[]
   id              String            @id @default(cuid())
@@ -127,10 +130,16 @@ model Project {
   reports         Report[]
 
   @@index([status, categoryId, createdAt])
+  @@index([status, createdAt, id])
+  @@index([techStack], type: Gin)
   @@index([ownerId])
 }
 
 model ProjectDocument {
+  kind String @default("document")
+  shared Boolean @default(false)
+  content Bytes?
+  @@index([projectId, kind])
   id        String   @id @default(cuid())
   projectId String
   project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)

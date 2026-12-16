@@ -4,13 +4,17 @@ Base URL: `http://localhost:4000/api`. JSON errors use `{ "error": { "code": "VA
 
 ## Areeba — Projects
 
-- `GET /projects?q=&category=&page=&limit=` — approved projects, searchable and filterable.
-- `GET /projects/:id` — approved project details, owner, auction summary, and documentation metadata.
-- `GET /projects/mine` — current owner’s projects, including moderation status.
-- `GET /projects/:id/manage` — owner/admin details for editing.
-- `POST /projects`, `PATCH /projects/:id`, `DELETE /projects/:id` — create, update, and remove; ownership checked server-side.
-- `POST /projects/:id/documents`, `DELETE /projects/:id/documents/:documentId` — add/remove resource metadata by the owner or an admin.
-- `GET /categories/projects` — project categories.
+- `GET /projects` returns approved listings from active owners. Combine `q`, `category` (slug), `technology`, `min`, `max`, `sort`, `page` and `limit`.
+- `GET /projects/:id` returns public details, owner information, shared file metadata and an optional auction summary.
+- `GET /projects/mine` returns the student's projects and status counts. It accepts the discovery parameters and a status filter. Without query parameters it returns all owned listings.
+- `GET /projects/:id/manage` returns editing details and private file metadata to the student owner.
+- `POST /projects` and `PATCH /projects/:id` accept a full listing with `confirmed: true`. To upload files, send multipart form data with a JSON `listing` field and optional `cover`, `screenshot` and `document` parts. Both operations submit the listing for review.
+- `DELETE /projects/:id` removes the student's own project and its files.
+- `GET /projects/files/:id` serves shared files on public listings or private files to the owner. The ID identifies the file.
+- `GET /projects/limits` returns the per-file byte limit.
+- `GET /categories/projects`, `GET /projects/technologies` and `GET /projects/mine/technologies` supply category and technology options.
+
+See the [marketplace API contract](backend/src/modules/ariba/README.md#api-contract) for sort values, validation and file replacement, removal and sharing.
 
 ## Rabia — Challenges
 

@@ -1,73 +1,177 @@
-import { Router } from 'express'
-import { documentInput, projectInput } from '../validators/projects.validator.js'
+import { Router, type Request, type Response } from 'express'
+import { projectInput } from '../validators/projects.validator.js'
 import { createProjectSlug } from '../services/projects.service.js'
-import { listPublicProjects } from '../controllers/projects.controller.js'
+import { fail, fileLimit, prepareFiles, upload } from '../services/files.js'
+import { listProjects, options } from '../controllers/projects.controller.js'
 import { prisma } from '../../../database/prisma.js'
-import { requireAuth } from '../../../middleware/auth.js'
+import { requireAuth, requireRole } from '../../../middleware/auth.js'
 import { asyncHandler } from '../../../shared/async-handler.js'
 
 export const projectRoutes = Router()
+const student = [requireAuth, requireRole('STUDENT')]
+const visible = { status: 'APPROVED', owner: { isSuspended: false } } as const
+const metadata = { id: true, name: true, kind: true, url: true, shared: true, mimeType: true }
+const owner = { select: { id: true, name: true, bio: true, imageUrl: true } }
+projectRoutes.get('/', asyncHandler(listProjects))
+projectRoutes.get('/mine', ...student, asyncHandler(listProjects))
+projectRoutes.get('/mine/technologies', ...student, asyncHandler(options))
+projectRoutes.get('/technologies', asyncHandler(options))
+projectRoutes.get('/limits', (_req, res) => res.json({ fileLimit }))
+projectRoutes.get(
+  '/files/:id',
+  asyncHandler(async (req, res, next) => {
+    const id = String(req.params.id)
+    const file = await prisma.projectDocument.findFirst({
+      where: { id, shared: true, project: visible },
+      select: { id: true },
+    })
+    if (!file) return requireAuth(req, res, next)
+    next()
+  }),
+  asyncHandler(async (req, res) => {
+    const file = await prisma.projectDocument.findFirst({
+      where: {
+        id: String(req.params.id),
+        ...(req.user ? { project: { ownerId: req.user.id } } : { shared: true, project: visible }),
+      },
+    })
+    if (!file?.content) fail(404, 'File unavailable.')
+    res.set('Cache-Control', 'private, no-store')
+    if (file.kind === 'document') {
+      res.set(
+        'Content-Disposition',
+        "attachment; filename*=UTF-8''" + encodeURIComponent(file.name).replace(/'/g, '%27'),
+      )
+      res.type('application/octet-stream')
+    } else res.type('image/webp')
+    return res.send(Buffer.from(file.content))
+  }),
+)
+projectRoutes.get(
+  '/:id/manage',
+  ...student,
+  asyncHandler(async (req, res) => {
+    const project = await prisma.project.findFirst({
+      where: { id: String(req.params.id), ownerId: req.user!.id },
+      include: {
+        category: true,
+        owner,
+        documents: { select: metadata, orderBy: { createdAt: 'asc' } },
+        auction: true,
+      },
+    })
+    if (!project) fail(404, 'Listing unavailable.')
+    return res.json({ data: project })
+  }),
+)
+projectRoutes.get(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const project = await prisma.project.findFirst({
+      where: { id: String(req.params.id), ...visible },
+      omit: { rejectionReason: true, confirmedAt: true },
+      include: {
+        category: true,
+        owner,
+        documents: { where: { shared: true }, select: metadata, orderBy: { createdAt: 'asc' } },
+        auction: {
+          select: {
+            id: true,
+            startingBid: true,
+            endsAt: true,
+            status: true,
+            bids: { orderBy: { amount: 'desc' }, take: 1, select: { amount: true } },
+          },
+        },
+      },
+    })
+    if (!project) fail(404, 'Project unavailable.')
+    return res.json({ data: project })
+  }),
+)
 
-projectRoutes.get('/', asyncHandler(listPublicProjects))
-
-projectRoutes.get('/mine', requireAuth, asyncHandler(async (req, res) => {
-  const projects = await prisma.project.findMany({ where: { ownerId: req.user!.id }, include: { category: true }, orderBy: { updatedAt: 'desc' } })
-  return res.json({ data: projects })
-}))
-
-projectRoutes.get('/:id/manage', requireAuth, asyncHandler(async (req, res) => {
-  const project = await prisma.project.findUnique({ where: { id: req.params.id as string }, include: { category: true, documents: true, auction: true } })
-  if (!project) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found.' } })
-  if (project.ownerId !== req.user!.id && req.user!.role !== 'ADMIN') return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not own this project.' } })
-  return res.json({ data: project })
-}))
-
-projectRoutes.get('/:id', asyncHandler(async (req, res) => {
-  const project = await prisma.project.findFirst({ where: { id: req.params.id as string, status: 'APPROVED' }, include: { category: true, owner: { select: { id: true, name: true, bio: true } }, documents: { select: { id: true, name: true, url: true, mimeType: true } }, auction: { select: { id: true, startingBid: true, endsAt: true, status: true, bids: { orderBy: { amount: 'desc' }, take: 1, select: { amount: true } } } } } })
-  if (!project) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found.' } })
-  return res.json({ data: project })
-}))
-
-projectRoutes.post('/:id/documents', requireAuth, asyncHandler(async (req, res) => {
-  const input = documentInput.parse(req.body)
-  const project = await prisma.project.findUnique({ where: { id: req.params.id as string }, select: { ownerId: true } })
-  if (!project) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found.' } })
-  if (project.ownerId !== req.user!.id && req.user!.role !== 'ADMIN') return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not own this project.' } })
-  const document = await prisma.projectDocument.create({ data: { ...input, projectId: req.params.id as string } })
-  return res.status(201).json({ data: document })
-}))
-
-projectRoutes.delete('/:id/documents/:documentId', requireAuth, asyncHandler(async (req, res) => {
-  const document = await prisma.projectDocument.findFirst({ where: { id: req.params.documentId as string, projectId: req.params.id as string }, include: { project: { select: { ownerId: true } } } })
-  if (!document) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project document not found.' } })
-  if (document.project.ownerId !== req.user!.id && req.user!.role !== 'ADMIN') return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not own this project.' } })
-  await prisma.projectDocument.delete({ where: { id: document.id } })
-  return res.status(204).send()
-}))
-
-projectRoutes.post('/', requireAuth, asyncHandler(async (req, res) => {
-  const input = projectInput.parse(req.body)
-  const category = await prisma.projectCategory.findUnique({ where: { id: input.categoryId }, select: { id: true } })
-  if (!category) return res.status(400).json({ error: { code: 'INVALID_CATEGORY', message: 'Choose a valid project category.' } })
-  const slug = createProjectSlug(input.title)
-  const project = await prisma.project.create({ data: { ...input, expectedPrice: input.expectedPrice, slug, ownerId: req.user!.id, status: 'PENDING' } })
-  return res.status(201).json({ data: project })
-}))
-
-projectRoutes.patch('/:id', requireAuth, asyncHandler(async (req, res) => {
-  const input = projectInput.partial().parse(req.body)
-  if (input.categoryId && !(await prisma.projectCategory.findUnique({ where: { id: input.categoryId }, select: { id: true } }))) return res.status(400).json({ error: { code: 'INVALID_CATEGORY', message: 'Choose a valid project category.' } })
-  const existing = await prisma.project.findUnique({ where: { id: req.params.id as string }, select: { ownerId: true } })
-  if (!existing) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found.' } })
-  if (existing.ownerId !== req.user!.id && req.user!.role !== 'ADMIN') return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not own this project.' } })
-  const updated = await prisma.project.update({ where: { id: req.params.id as string }, data: { ...input, status: req.user!.role === 'ADMIN' ? undefined : 'PENDING' } })
-  return res.json({ data: updated })
-}))
-
-projectRoutes.delete('/:id', requireAuth, asyncHandler(async (req, res) => {
-  const project = await prisma.project.findUnique({ where: { id: req.params.id as string }, select: { ownerId: true } })
-  if (!project) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found.' } })
-  if (project.ownerId !== req.user!.id && req.user!.role !== 'ADMIN') return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not own this project.' } })
-  await prisma.project.delete({ where: { id: req.params.id as string } })
-  return res.status(204).send()
-}))
+async function save(req: Request, res: Response) {
+  const id = req.params.id as string | undefined
+  const ownerId = req.user!.id
+  let input = req.body
+  if (req.is('multipart/form-data')) {
+    try {
+      input = JSON.parse(req.body.listing)
+    } catch {
+      fail(400, 'Missing or invalid listing.')
+    }
+  }
+  const { remove, share, publicDocuments, clearCover, confirmed, ...fields } = projectInput.parse(input)
+  const files = await prepareFiles(Object.values(req.files ?? {}).flat(), publicDocuments)
+  const cover = files.find((f) => f.kind === 'cover')
+  const data = {
+    ...fields,
+    status: 'PENDING' as const,
+    rejectionReason: null,
+    confirmedAt: new Date(),
+    coverUrl: cover?.url ?? (clearCover ? null : undefined),
+  }
+  const project = await prisma.$transaction(
+    async (tx) => {
+      if (!(await tx.projectCategory.findUnique({ where: { id: fields.categoryId } })))
+        fail(400, 'Choose an existing category.')
+      const saved = id
+        ? await tx.project.update({ where: { id, ownerId, status: { not: 'ARCHIVED' } }, data })
+        : await tx.project.create({ data: { ...data, ownerId, slug: createProjectSlug(data.title) } })
+      const projectId = saved.id
+      await tx.projectDocument.deleteMany({
+        where: {
+          projectId,
+          OR: [
+            { id: { in: remove }, kind: { not: 'cover' } },
+            ...(cover || clearCover ? [{ kind: 'cover' }] : []),
+          ],
+        },
+      })
+      for (const [key, shared] of Object.entries(share)) {
+        await tx.projectDocument.update({
+          where: { id: key, projectId, kind: 'document' },
+          data: { shared },
+          select: { id: true },
+        })
+      }
+      const existing = await tx.projectDocument.findMany({ where: { projectId }, select: { kind: true } })
+      const all = [...existing, ...files]
+      if (
+        all.filter((f) => f.kind === 'screenshot').length > 8 ||
+        all.filter((f) => f.kind === 'document').length > 4
+      )
+        fail(400, 'Keep up to 8 screenshots and 4 documents.')
+      for (const file of files)
+        await tx.projectDocument.create({ data: { ...file, projectId }, select: { id: true } })
+      return saved
+    },
+    { timeout: 30000 },
+  )
+  return res.status(id ? 200 : 201).json({ data: project })
+}
+projectRoutes.post('/', ...student, upload, asyncHandler(save))
+projectRoutes.patch(
+  '/:id',
+  ...student,
+  asyncHandler(async (req, res, next) => {
+    if (
+      !(await prisma.project.findFirst({
+        where: { id: String(req.params.id), ownerId: req.user!.id, status: { not: 'ARCHIVED' } },
+        select: { id: true },
+      }))
+    )
+      fail(404, 'Listing unavailable.')
+    next()
+  }),
+  upload,
+  asyncHandler(save),
+)
+projectRoutes.delete(
+  '/:id',
+  ...student,
+  asyncHandler(async (req, res) => {
+    await prisma.project.delete({ where: { id: String(req.params.id), ownerId: req.user!.id } })
+    return res.status(204).send()
+  }),
+)

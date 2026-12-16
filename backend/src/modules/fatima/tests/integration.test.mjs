@@ -229,6 +229,7 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
   await t.test('approval, rejection and marketplace visibility', async () => {
     const category = await prisma.projectCategory.create({ data: { name: 'Test', slug: 'test' } })
     const submission = {
+      confirmed: true,
       categoryId: category.id, title: 'Campus transport',
       summary: 'A shared campus transport planner',
       description: 'A trip planner for students travelling to campus by bus.',

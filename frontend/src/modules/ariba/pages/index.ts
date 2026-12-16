@@ -1,5 +1,3 @@
-export { default as MarketplacePage } from '@/app/projects/page'
-export { default as ProjectDetailsPage } from '@/app/projects/[id]/page'
-export { default as NewProjectPage } from '@/app/projects/new/page'
-export { default as EditProjectPage } from '@/app/projects/[id]/edit/page'
-export { default as MyProjectsPage } from '@/app/my-projects/page'
+export { Marketplace as MarketplacePage, Mine as MyProjectsPage } from './browse'
+export { default as ProjectDetailsPage } from './details'
+export { default as NewProjectPage, default as EditProjectPage } from './editor'

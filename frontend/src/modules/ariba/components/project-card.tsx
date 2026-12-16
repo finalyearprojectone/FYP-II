@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react'
 import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { Badge, Cover } from '@/components/discovery'
 import type { ProjectSummary } from '../types'
-export function ProjectCard({ project: p }: { project: ProjectSummary }) {
+export function ProjectCard({ project: p, children }: { children?: ReactNode; project: ProjectSummary }) {
   return (
     <article className="listing-card">
       <div className="cover">
@@ -16,14 +17,23 @@ export function ProjectCard({ project: p }: { project: ProjectSummary }) {
       </div>
       <h2>{p.title}</h2>
       <p>{p.summary}</p>
+      <div className="tag-row">
+        {p.techStack.map((t) => (
+          <span key={t} className="mini-tag">
+            {t}
+          </span>
+        ))}
+      </div>
       <div className="challenge-meta">
         <Avatar user={p.owner} />
         {p.owner.name}
       </div>
       {p.expectedPrice && <strong className="price-note">Expected price · {p.expectedPrice}</strong>}
-      <Link className="link-arrow" href={'/projects/' + encodeURIComponent(p.id)}>
-        View project <ArrowUpRight />
-      </Link>
+      {children ?? (
+        <Link className="link-arrow" href={'/projects/' + encodeURIComponent(p.id)}>
+          View project <ArrowUpRight />
+        </Link>
+      )}
     </article>
   )
 }

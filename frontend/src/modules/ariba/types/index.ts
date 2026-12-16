@@ -1,5 +1,7 @@
 export type ProjectSummary = {
   id: string
+  status: string
+  rejectionReason?: string | null
   slug: string
   coverUrl?: string | null
   title: string
@@ -8,6 +10,44 @@ export type ProjectSummary = {
   expectedPrice: string | null
   category: { name: string; slug: string }
   owner: { id: string; name: string }
+  updatedAt: string
   createdAt: string
 }
-export type ProjectQuery = { q?: string; category?: string; page?: number; limit?: number }
+export type ProjectQuery = {
+  mine?: boolean
+  status?: string
+  technology?: string
+  min?: string
+  max?: string
+  sort?: string
+  q?: string
+  category?: string
+  page?: number
+  limit?: number
+}
+
+export type Asset = {
+  id: string
+  kind: string
+  url: string
+  name: string
+  shared: boolean
+  mimeType: string | null
+}
+export type Project = ProjectSummary & {
+  description: string
+  categoryId: string
+  features: string[]
+  documents: Asset[]
+  owner: ProjectSummary['owner'] & { bio: string | null }
+  demoUrl: string | null
+  videoUrl: string | null
+  repositoryUrl: string | null
+  auction: {
+    id: string
+    startingBid: string
+    endsAt: string
+    status: string
+    bids: { amount: string }[]
+  } | null
+}

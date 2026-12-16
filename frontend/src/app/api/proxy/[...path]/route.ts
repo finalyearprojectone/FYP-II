@@ -62,8 +62,9 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
   }
   // Stream multipart uploads to Express so its parser can enforce the file limit.
   const multipart = headers.get('content-type')?.toLowerCase().startsWith('multipart/form-data')
-  if (multipart && Number(request.headers.get('content-length')) > 5 * 1024 * 1024 + 65536) {
-    return NextResponse.json({ error: { message: 'Image size must be 5 MB or less.' } }, { status: 413 })
+  const listing = path[0] === 'projects' && path.length <= 2
+  if (multipart && Number(request.headers.get('content-length')) > (listing ? 20 : 5) * 1024 * 1024 + (listing ? 131072 : 65536)) {
+    return NextResponse.json({ error: { message: listing ? 'Choose up to 20 MB per submission.' : 'Image size must be 5 MB or less.' } }, { status: 413 })
   }
   const options: RequestInit & { duplex?: 'half' } = {
     method: request.method,
@@ -79,7 +80,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
   }
   const response = await fetch(upstream, options)
   const outputHeaders = new Headers()
-  for (const name of ['content-type', 'set-cookie', 'cache-control', 'x-content-type-options']) {
+  for (const name of ['content-type', 'set-cookie', 'cache-control', 'x-content-type-options', 'content-disposition']) {
     const value = response.headers.get(name)
     if (value) outputHeaders.set(name, value)
   }
