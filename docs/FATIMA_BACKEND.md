@@ -108,6 +108,10 @@ Paths below are relative to /api on Express or /api/proxy in the browser. Send J
 | Member | GET /conversations | Own threads, project, members and newest message |
 | Participant | GET /conversations/:id?page=1&limit=50 | Newest page first, chronological within each page, pagination.hasMore. Limit 1 to 100 |
 | Participant | POST /conversations/:id/messages | body of 1 to 5000 trimmed characters |
+| Participant | POST /conversations/:id/voice | Multipart audio field with mono 16 kHz signed little-endian PCM16 samples, 60 seconds maximum |
+| Participant | GET /conversations/:id/voice/:messageId | Private WAV playback. Thread responses include voice.messageId for recordings and omit raw samples. |
+| Signed in | GET /notifications | Up to 40 personal entries, unread first, and the full unread count |
+| Signed in | PATCH /notifications/:id/read or /notifications/read-all | Marks only the current account's notifications as read |
 | Member | POST /reports | One target ID, reason of 5 to 200 characters and optional details up to 2000 |
 | COMMUNITY_MEMBER | GET /users/me/discussions | Visible authored posts with comment counts, the latest three visible responses from other users and their total. The session determines ownership. |
 | Admin | GET /admin/stats | data contains users, students, buyers, communityMembers, activeUsers, suspendedUsers, projects, pendingProjects, approvedProjects, rejectedProjects, challenges, openReports and resolvedReports. recent contains the latest three registrations, submissions and reports per group. |
@@ -118,6 +122,10 @@ Paths below are relative to /api on Express or /api/proxy in the browser. Send J
 | Admin | GET /admin/reports and GET /admin/reports/:id | The list accepts OPEN, REVIEWED, RESOLVED or DISMISSED as status. Use `?status=PENDING` for OPEN and REVIEWED together. Omit status for all reports. |
 | Admin | PATCH /admin/reports/:id/status | REVIEWED, RESOLVED or DISMISSED |
 | Admin | PATCH /admin/challenges/:id/moderation and PATCH /admin/comments/:id/moderation | hidden boolean replaces permanent removal from the moderation panel |
+
+Migration 4_messaging adds VoiceClip and Notification. Message delivery, project decisions and report reviews create recipient notifications in the same transaction. The bell refreshes every 15 seconds and on opening. Click a notification to mark it read and follow its link.
+
+In Messages, Enter sends and Shift+Enter adds a line. Recording requires HTTPS or localhost and microphone permission. Preview or discard the recording before sending. Dictation inserts editable text and depends on browser speech recognition, which may send audio to the browser vendor for processing.
 
 Admin projects, challenges and reports use page numbers starting at 1 with 100 rows per page.
 

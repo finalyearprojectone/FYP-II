@@ -111,7 +111,7 @@ function Student({user}: {user: AvatarUser}) {
             {['Approved','Pending','Rejected'].map((label,i) => <span key={label}>{label} {counts[i]}</span>)}</div>
           <div className="feed-items">{rows.slice(0,3).map(row =>
             <Link className="workspace-row" key={row.id} href={'/projects/'+row.id+'/edit'}>
-              <small>{row.status}</small><strong>{row.title}</strong>
+              <small data-status={row.status}>{row.status}</small><strong>{row.title}</strong>
               {row.status === 'REJECTED' && row.rejectionReason}
             </Link>)}</div>
         </>}
@@ -119,7 +119,7 @@ function Student({user}: {user: AvatarUser}) {
     <div className="personal-feeds">
       <section id="owned" className="member-feed"><h2>My auctions</h2>
         {live.error ? <p role="alert">Could not load auctions.</p> : !owned ? <Loading /> :
-          owned.length ? owned.map(a => <Link key={a.id} href={'/projects/'+a.project.id+'/edit'}>{a.project.title}<span>Ends {new Date(a.endsAt).toLocaleString()}</span></Link>) :
+          owned.length ? owned.map(a => <Link key={a.id} href={'/projects/'+a.project.id+'/edit'}><strong>{a.project.title}</strong><span>Ends {new Date(a.endsAt).toLocaleString()}</span></Link>) :
           <EmptyState kind="auctions" title="No active auctions" description="Open an approved project to start an auction." href="/my-projects" action="Manage projects" />}
       </section>
       <Messages user={user} />
@@ -160,7 +160,7 @@ function Organization({user}: {user: AvatarUser}) {
       <section id="posts" className="member-feed"><h2>My challenges {data && '('+data.posts.length+')'}</h2>
         {result.error ? <p role="alert">Could not load discussions.</p> : !data ? <Loading /> :
           data.posts.length ? <div className="post-list">{data.posts.map(post =>
-            <Link href={'/challenges/'+post.id} key={post.id}><strong>{post.title}</strong><span>{post._count.comments} comments ? Manage discussion</span></Link>)}</div> :
+            <Link href={'/challenges/'+post.id} key={post.id}><strong>{post.title}</strong><span>{post._count.comments} {post._count.comments === 1 ? 'comment' : 'comments'} &middot; Manage discussion</span></Link>)}</div> :
           <EmptyState kind="community" title="Share your first challenge" description="Give students a real problem to explore." href="/challenges/new" action="Post a challenge" />}
       </section>
       <section id="responses" className="member-feed"><h2>Responses {data && '('+data.total+')'}</h2>

@@ -15,7 +15,7 @@ pnpm.cmd exec tsc -p frontend --noEmit
 pnpm.cmd build
 ```
 
-Before validation, fill in the private backend template as described in the [README](../README.md). For a **new development database** set DATABASE_URL, review the migrations and run `pnpm.cmd --dir backend db:deploy`. For an existing installation review migration history with the owner before deploying. No migration is necessary for the audit changes. Do not reset the database.
+Before validation, configure the private backend environment as described in the [README](../README.md). Review migration history and back up existing databases before deploying. Voice messages and notifications require migration `4_messaging`. Run `pnpm.cmd --dir backend db:deploy` against the development database and regenerate the client with `pnpm.cmd --dir backend db:generate`. Do not reset the database.
 
 For normal development run `pnpm.cmd dev:api` in one terminal and `pnpm.cmd dev` in another. Open http://localhost:3000. Use a verified address you control for real email tests. SMTP acceptance alone cannot prove inbox delivery. Use the isolated demo below for fictional records.
 
@@ -71,7 +71,7 @@ The seed also adds a comment, a project-linked conversation and message, and ope
 1. Run the browser command to demonstrate automated registration, six-digit verification and recovery. Interactive seed mode captures mail internally without displaying codes. Use authorized real email only in a separately configured development installation. Check that the old password fails.
 2. Sign in as a student, open Profile, edit the bio, preview a PNG or JPEG, save and reload. Try changing and removing the image.
 3. Submit listings from My Projects. Sign in as admin and confirm you land on `/admin`. Check **View breakdown** and **Recent activity**, then open pending approvals. Approve one listing and reject another with a reason. Sign back in as the owner and check `/dashboard`, My Projects and the public catalog.
-4. Open the approved project as the buyer. Contact the creator, send a question, reply as the student, refresh the buyer inbox and compare timestamps.
+4. Open the approved project as the buyer. Contact the creator and check Shift+Enter for a new line and Enter to send. Record a short clip, check the timer, preview it and send it. As the student, open the bell, follow the voice notification and play the clip after refreshing. Reply and verify the buyer receives the response. The browser suite uses simulated microphone input and a supplied transcript. Check live dictation separately in a supported browser with microphone permission.
 5. Report a discussion and comment from a signed-in account. As admin, open the reports shortcut and confirm **Awaiting resolution** includes open and reviewed reports. Inspect the reported text, hide and restore it, resolve one report and dismiss the other. Check each closed status separately.
 6. Suspend the buyer in Members. Refresh a protected page in the buyer browser. Restore access, log in again and repeat the check.
 7. Search for a nonexistent member and open Messages as the community account. Compare empty states against the loading and error states. Check keyboard focus, the mobile menu, both themes and reduced motion.

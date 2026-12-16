@@ -1,3 +1,4 @@
+import multer from 'multer'
 import { Prisma } from '@prisma/client'
 import { Router } from 'express'
 import { z } from 'zod'
@@ -100,7 +101,7 @@ conversationRoutes.get(
           orderBy: newest,
           skip: (page - 1) * limit,
           take: limit + 1,
-          include: { sender: memberFields },
+          include: messageDetails,
         },
       },
     })
@@ -110,22 +111,70 @@ conversationRoutes.get(
   }),
 )
 
-conversationRoutes.post(
-  '/:id/messages',
-  asyncHandler(async (req, res) => {
-    const { body } = z
-      .object({ body: z.string().trim().min(1).max(5000) })
-      .strict()
-      .parse(req.body)
-    const senderId = req.user!.id
-    const conversationId = String(req.params.id)
-    const [, data] = await prisma.$transaction([
-      prisma.conversation.update({
-        where: { id: conversationId, members: { some: { id: senderId, isSuspended: false } } },
-        data: { updatedAt: new Date() },
-      }),
-      prisma.message.create({ data: { conversationId, senderId, body }, include: { sender: memberFields } }),
-    ])
-    res.status(201).json({ data })
-  }),
-)
+const messageDetails = { sender: memberFields, voice: { select: { messageId: true } } } as const
+
+async function send(conversationId: string, senderId: string, body: string, pcm?: Buffer) {
+  return prisma.$transaction(async tx => {
+    const thread = await tx.conversation.update({
+      where: { id: conversationId, members: { some: { id: senderId, isSuspended: false } } },
+      data: { updatedAt: new Date() },
+      select: { members: { select: { id: true } } },
+    })
+    const message = await tx.message.create({
+      data: { conversationId, senderId, body, voice: pcm ? { create: { pcm: new Uint8Array(pcm) } } : undefined },
+      include: messageDetails,
+    })
+    await tx.notification.createMany({
+      data: thread.members.filter(member => member.id !== senderId).map(member => ({
+        userId: member.id,
+        title: (pcm ? 'Voice message from ' : 'New message from ') + message.sender.name,
+        href: '/messages?thread=' + encodeURIComponent(conversationId),
+      })),
+    })
+    return message
+  })
+}
+
+conversationRoutes.post('/:id/messages', asyncHandler(async (req, res) => {
+  const { body } = z.object({ body: z.string().trim().min(1).max(5000) }).strict().parse(req.body)
+  res.status(201).json({ data: await send(String(req.params.id), req.user!.id, body) })
+}))
+
+// Accept only mono 16-bit little-endian samples at 16 kHz, up to one minute.
+const upload = multer({ limits: { fileSize: 1920001, files: 1, fields: 0, parts: 2 } }).single('audio')
+conversationRoutes.post('/:id/voice', (req, res, next) => {
+  upload(req, res, error => {
+    const file = req.file
+    if (error || !file || file.mimetype !== 'audio/pcm' || file.size < 2 || file.size > 1920000 || file.size % 2)
+      return res.status(400).json({ error: { message: 'Invalid recording. Send up to 60 seconds of audio.' } })
+    next()
+  })
+}, asyncHandler(async (req, res) => {
+  const data = await send(String(req.params.id), req.user!.id, 'Voice message', req.file!.buffer)
+  res.status(201).json({ data })
+}))
+
+conversationRoutes.get('/:id/voice/:messageId', asyncHandler(async (req, res) => {
+  const { pcm } = await prisma.voiceClip.findFirstOrThrow({
+    where: { messageId: String(req.params.messageId), message: { conversation: {
+      id: String(req.params.id), members: { some: { id: req.user!.id } },
+    } } },
+    select: { pcm: true },
+  })
+  // Construct a canonical WAV header so uploaded content is always served as samples.
+  const header = Buffer.alloc(44)
+  header.write('RIFF')
+  header.writeUInt32LE(36 + pcm.length, 4)
+  header.write('WAVEfmt ', 8)
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20)
+  header.writeUInt16LE(1, 22)
+  header.writeUInt32LE(16000, 24)
+  header.writeUInt32LE(32000, 28)
+  header.writeUInt16LE(2, 32)
+  header.writeUInt16LE(16, 34)
+  header.write('data', 36)
+  header.writeUInt32LE(pcm.length, 40)
+  res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' })
+    .send(Buffer.concat([header, pcm]))
+}))

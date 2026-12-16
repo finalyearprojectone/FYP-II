@@ -1,3 +1,4 @@
+import { NotificationBell } from '@/modules/fatima/components/notification-bell'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { LayoutDashboard, Users, Layers, MessagesSquare, Flag, UserRound, Clock, LogOut, Sun, Moon } from 'lucide-react'
@@ -31,6 +32,7 @@ export function AdminLayout({user, logout, notice, brand, dark, toggleTheme, chi
       <header className="topbar">
         <div className="shell admin-bar">
           {brand}
+          <NotificationBell userId={user.id} />
           <AccountRoleBadge role="ADMIN" />
           <button className="icon-button" onClick={toggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
             {dark ? <Sun /> : <Moon />}

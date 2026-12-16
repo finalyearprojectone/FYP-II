@@ -85,6 +85,7 @@ model User {
   projects          Project[]
   challenges        Challenge[]
   comments          Comment[]
+  notifications     Notification[]
   messages          Message[]
   bids              Bid[]
   challengeVotes    ChallengeVote[]
@@ -207,6 +208,7 @@ model Conversation {
 }
 
 model Message {
+  voice          VoiceClip?
   id             String       @id @default(cuid())
   conversationId String
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -264,4 +266,23 @@ model Report {
   @@index([projectId])
   @@index([challengeId])
   @@index([status, createdAt])
+}
+
+model VoiceClip {
+  messageId String @id
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  pcm       Bytes
+}
+
+model Notification {
+  id        String @id @default(cuid())
+  userId    String
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  href      String
+  createdAt DateTime @default(now())
+  readAt    DateTime?
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
 }

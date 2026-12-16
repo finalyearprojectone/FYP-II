@@ -1,0 +1,16 @@
+.topbar .notice-trigger { position:relative; flex-shrink:0; }
+.notice-trigger span { position:absolute; top:-5px; right:-5px; min-width:19px; padding:2px 4px; border-radius:20px; background:#b91c52; color:white; font:bold 12px/16px sans-serif; }
+dialog.notice-panel { position:fixed; inset:0; margin:auto; padding:0; color:inherit; background:var(--card); width:min(420px,94vw); max-height:78dvh; overflow:auto; border:1px solid var(--line); border-radius:22px; }
+.notice-panel::backdrop { background:#10133266; }
+.notice-panel section { padding:18px; }
+.notice-panel header { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:14px; }
+.notice-panel h2 { font-size:1.2rem; }
+.notice-panel .notice-item { display:grid; width:100%; text-align:left; overflow-wrap:anywhere; padding:14px; margin-top:8px; border-radius:14px; gap:5px; color:inherit; }
+.notice-item small { color:var(--muted); }
+.notice-item[data-unread=true] { background:var(--accent-soft); font-weight:700; }
+.notice-item:hover { outline:1px solid var(--accent); }
+@media(max-width:600px) {
+  .topbar:has(.notice-trigger) .icon-button { width:34px; height:34px; padding:5px; }
+  .topbar:has(.notice-trigger) :is(.nav-actions,.nav-row,.admin-bar) { gap:4px; }
+  .topbar:has(.notice-trigger) .brand { font-size:18px; }
+}

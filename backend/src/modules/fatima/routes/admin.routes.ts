@@ -72,9 +72,15 @@ adminRoutes.patch(
       })
       .strict()
       .parse(req.body)
-    const project = await prisma.project.update({
-      where: { id: String(req.params.id), status: { in: ['PENDING', 'APPROVED', 'REJECTED'] } },
-      data: { status, rejectionReason: status === 'REJECTED' ? (rejectionReason ?? null) : null },
+    const project = await prisma.$transaction(async tx => {
+      const updated = await tx.project.update({
+        where: { id: String(req.params.id), status: { in: ['PENDING', 'APPROVED', 'REJECTED'] } },
+        data: { status, rejectionReason: status === 'REJECTED' ? (rejectionReason ?? null) : null },
+      })
+      await tx.notification.create({ data: {
+        userId: updated.ownerId, title: 'Project ' + status.toLowerCase() + ': ' + updated.title, href: '/my-projects',
+      } })
+      return updated
     })
     return res.json({ data: project })
   }),
@@ -154,9 +160,15 @@ adminRoutes.patch(
       .object({ status: z.enum(['REVIEWED', 'RESOLVED', 'DISMISSED']) })
       .strict()
       .parse(req.body)
-    const data = await prisma.report.update({
-      where: { id: String(req.params.id), status: { in: ['OPEN', 'REVIEWED'] } },
-      data: { status, reviewerId: req.user!.id, resolvedAt: status === 'REVIEWED' ? null : new Date() },
+    const data = await prisma.$transaction(async tx => {
+      const updated = await tx.report.update({
+        where: { id: String(req.params.id), status: { in: ['OPEN', 'REVIEWED'] } },
+        data: { status, reviewerId: req.user!.id, resolvedAt: status === 'REVIEWED' ? null : new Date() },
+      })
+      await tx.notification.create({ data: {
+        userId: updated.authorId, title: 'Your report was ' + status.toLowerCase(), href: '/dashboard',
+      } })
+      return updated
     })
     res.json({ data })
   }),

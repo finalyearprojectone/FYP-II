@@ -9,7 +9,7 @@ Foundry connects students, project creators, buyers and organizations. Students 
 | Projects | Areeba | Browse, filter, submit and manage project listings |
 | Community | Rabia | Share real-world challenges and discuss potential solutions |
 | Recommendations and auctions | Laiba | Match requirements to projects, browse auctions and place bids |
-| Accounts and administration | Fatima | Email verification, password recovery, profiles, messaging, approval and moderation |
+| Accounts and administration | Fatima | Email verification, password recovery, profiles, text and voice messages, notifications, approval and moderation |
 
 Bids express interest. Participants arrange terms, payment and delivery independently. Recommendations fall back to keyword matching when AI generation is unavailable.
 
@@ -67,7 +67,13 @@ pnpm --dir backend db:generate
 pnpm --dir backend db:deploy
 ```
 
-The API seeds built-in categories on startup. Profile photos are stored in PostgreSQL. Backups must include the photo records.
+The API seeds built-in categories on startup. Migration `4_messaging` adds `VoiceClip` and `Notification`. Include both tables and `ProfilePhoto` in PostgreSQL backups.
+
+### Messages and notifications
+
+Press Enter to send a message or Shift+Enter for a new line. On HTTPS or localhost, allow microphone access to record and preview clips up to 60 seconds long. Dictation uses the browser's speech recognition service and may send audio to the browser vendor. Live text previews depend on browser support.
+
+The bell shows new messages, project decisions and report updates. Open an item to follow its link and mark it read, or select **Mark all as read**.
 
 ### Start development
 

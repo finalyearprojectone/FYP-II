@@ -9,6 +9,7 @@ import { challengeRoutes } from './modules/rabia/routes/challenges.routes.js'
 import { recommendationRoutes } from './modules/laiba/routes/recommendations.routes.js'
 import { auctionRoutes } from './modules/laiba/routes/auctions.routes.js'
 import { userRoutes } from './modules/fatima/routes/users.routes.js'
+import { notificationRoutes } from './modules/fatima/routes/notifications.routes.js'
 import { conversationRoutes } from './modules/fatima/routes/conversations.routes.js'
 import { adminRoutes } from './modules/fatima/routes/admin.routes.js'
 import { reportRoutes } from './modules/fatima/routes/reports.routes.js'
@@ -70,6 +71,7 @@ app.use('/api/recommendations', recommendationRoutes)
 app.use('/api/auctions', auctionRoutes)
 app.use('/api/categories', categoryRoutes)
 app.use('/api/users', userRoutes)
+app.use('/api/notifications', notificationRoutes)
 app.use('/api/conversations', conversationRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/reports', reportRoutes)

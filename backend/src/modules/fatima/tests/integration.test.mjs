@@ -271,6 +271,40 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     await prisma.$disconnect()
     assert.equal((await call(path + '?page=2&limit=1', owner)).data.messages[0].senderId, buyer.id)
     assert.equal((await call('conversations', buyer)).data[0].messages[0].body, 'Hi')
+    const alerts = (await call('notifications', owner)).data
+    assert.ok(alerts.items.some(n => n.title.startsWith('Project approved')))
+    assert.ok(alerts.items.some(n => n.title.startsWith('Project rejected')))
+    const note = alerts.items.find(n => n.href.includes(thread.id))
+    const mark = 'notifications/' + note.id + '/read'
+    await call(mark, admin, 'PATCH', {}, 404)
+    await call(mark, owner, 'PATCH', {})
+    assert.equal((await call('notifications', owner)).data.unread, alerts.unread - 1)
+    await call('notifications/read-all', owner, 'PATCH', {})
+    assert.equal((await call('notifications', owner)).data.unread, 0)
+
+    async function audio(who, size, expected) {
+      const form = new FormData()
+      form.append('audio', new Blob([new Uint8Array(size)], { type: 'audio/pcm' }), 'clip.pcm')
+      const route = path + '/voice'
+      const request = new NextRequest(origin + '/api/proxy/' + route, {
+        method: 'POST', body: form, headers: { origin, cookie: who.cookie },
+      })
+      const response = await proxy.POST(request, { params: Promise.resolve({ path: route.split('/') }) })
+      assert.equal(response.status, expected)
+      return response.json()
+    }
+    await audio(admin, 32000, 404)
+    await audio(owner, 321, 400)
+    await audio(owner, 1920002, 400)
+    const clip = (await audio(owner, 32000, 201)).data
+    assert.equal((await call(path, buyer)).data.messages.at(-1).voice.messageId, clip.id)
+    const playback = path + '/voice/' + clip.id
+    await call(playback, admin, 'GET', undefined, 404)
+    const wav = await proxy.GET(new NextRequest(origin + '/api/proxy/' + playback, {
+      headers: { cookie: buyer.cookie },
+    }), { params: Promise.resolve({ path: playback.split('/') }) })
+    assert.equal(wav.headers.get('content-type'), 'audio/wav')
+    assert.equal((await wav.arrayBuffer()).byteLength, 32044)
   })
   await t.test('suspension blocks existing sessions and login', async () => {
     const path = 'users/' + buyer.id + '/suspension'

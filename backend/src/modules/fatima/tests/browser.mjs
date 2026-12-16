@@ -2,7 +2,7 @@ import { chromium } from '../../../../../.cache/qa/node_modules/playwright-core/
 import assert from 'node:assert/strict'
 
 export async function verify({ origin, password, codes, image, challengeId }) {
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true })
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
   const page = await browser.newPage({ baseURL: origin })
   page.setDefaultTimeout(10000)
   const errors = []
@@ -136,9 +136,39 @@ export async function verify({ origin, password, codes, image, challengeId }) {
     await layouts('/messages','.message-bubble')
     async function send(body) {
       await page.locator('#message-body').fill(body)
-      await page.locator('.message-compose button').click()
+      await page.locator('#message-body').press('Enter')
       await page.locator('.message-list').getByText(body,{exact:true}).waitFor()
     }
+    // Exercise dictation UI without sending audio to a third-party speech service.
+    await page.evaluate(() => {
+      window.SpeechRecognition = class {
+        start() {
+          this.onaudiostart()
+          this.onresult({ results: [Object.assign([{ transcript: 'Test preview' }], { isFinal: false })] })
+        }
+        stop() {
+          this.onaudioend()
+          this.onresult({ results: [Object.assign([{ transcript: 'Test transcript' }], { isFinal: true })] })
+          this.onend()
+        }
+        abort() {}
+      }
+    })
+    await page.getByLabel('Dictate text').click()
+    await page.getByText('Listening for dictation').waitFor()
+    await page.getByText('Test preview').waitFor()
+    await page.getByText('Stop dictation').click()
+    assert.equal(await page.locator('#message-body').inputValue(), 'Test transcript')
+    await page.locator('#message-body').fill('First')
+    await page.locator('#message-body').press('Shift+Enter')
+    assert.equal(await page.locator('#message-body').inputValue(), 'First\n')
+    await page.getByLabel('Record voice message').click()
+    await page.getByText(/Stop recording/).waitFor()
+    await page.getByText('Recording voice message').waitFor()
+    await page.getByText('00:01 / 01:00').waitFor()
+    await page.getByText(/Stop recording/).click()
+    await page.getByLabel('Send recording').click()
+    await page.locator('.message-bubble audio').first().waitFor()
     await send('Can we see the demo?')
     await visit('/challenges/'+challengeId)
     await page.locator('.report-panel summary').click()
@@ -151,6 +181,11 @@ export async function verify({ origin, password, codes, image, challengeId }) {
     await page.locator('.workspace-row').filter({hasText:'Please include documentation.'}).first().waitFor()
     assert.equal(await page.locator('.admin-rail').count(),0)
     await visit('/messages')
+    await page.getByRole('button', {name:/Notifications,/}).click()
+    await page.locator('.notice-item').filter({hasText:'Voice message from'}).first().click()
+    await page.waitForURL('**/messages?thread=*')
+    await page.locator('.message-bubble audio').first().evaluate(audio => audio.play())
+    await page.locator('.chat-day').first().waitFor()
     await page.locator('.message-list').getByText('Can we see the demo?').waitFor()
     await send('Yes, tomorrow morning.')
     await page.context().clearCookies()

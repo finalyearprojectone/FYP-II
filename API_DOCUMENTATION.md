@@ -40,6 +40,8 @@ All auction records are interest signals only. No endpoint handles payments, esc
 - `POST /conversations/start`, `GET /conversations`, `GET /conversations/:id`, `POST /conversations/:id/messages` — account-based messaging, restricted to conversation members.
 - `POST /reports` — report exactly one project, challenge or comment.
 - Admin-only: `GET /admin/stats`, `GET /admin/projects`, `PATCH /admin/projects/:id/status`, `GET /admin/challenges`, `PATCH /admin/challenges/:id/moderation`, `PATCH /admin/comments/:id/moderation`, `GET /admin/reports`, `GET /admin/reports/:id`, `PATCH /admin/reports/:id/status`, `GET /users`, `GET /users/:id`, `PATCH /users/:id/suspension`.
+- Participants can send recordings with `POST /conversations/:id/voice` and play them with `GET /conversations/:id/voice/:messageId`. See the [audio format and limits](docs/FATIMA_BACKEND.md#api-contract).
+- Signed-in users can check `GET /notifications`, open and mark a single item via `PATCH /notifications/:id/read`, or use `PATCH /notifications/read-all`.
 - The [13 dashboard totals](docs/FATIMA_BACKEND.md#api-contract) include active and suspended accounts, project decisions and report outcomes. Active means unsuspended. Open reports include both OPEN and REVIEWED. The sibling `recent` object includes up to three registrations, submitted projects and reports each. No private conversations are included.
 - Guest navigation can use `GET /api/proxy/auth/session?optional=1` on Next.js. A missing cookie returns uncached JSON null. Express still requires authentication for `GET /api/auth/session`.
 

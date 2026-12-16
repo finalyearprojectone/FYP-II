@@ -1,4 +1,5 @@
 'use client'
+import { NotificationBell } from '@/modules/fatima/components/notification-bell'
 import { dashboardFor, workspaceFor } from '@/modules/fatima/dashboard'
 import { useSignOut } from '@/modules/fatima/components/use-sign-out'
 import { ProfileMenu } from './profile-menu'
@@ -120,6 +121,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
             </button>
             {user ? (
               <>
+                <NotificationBell userId={user.id} />
                 <ProfileMenu shortcuts={workspaceFor(user.role)?.links} key={path} user={user} logout={logout} />
                 <Link className="button button-primary" href={dashboard}>
                   Dashboard
