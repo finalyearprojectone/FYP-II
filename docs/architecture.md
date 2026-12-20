@@ -13,7 +13,7 @@ Foundry is a single monorepo with two independently runnable applications. The N
 
 ## Runtime configuration
 
-The browser talks to `/api/proxy/*`, handled by `frontend/src/app/api/proxy/[...path]/route.ts`. That route enforces same-origin writes and forwards the HttpOnly cookie to the Express service. `API_INTERNAL_URL` selects the private upstream URL; local development defaults to `http://127.0.0.1:4000`. `DATABASE_URL` and `BETTER_AUTH_SECRET` are server-only. `FOUNDRY_AI_MODEL` can select a model present in Vercel AI Gateway; when generation fails, recommendations use a transparent lexical fallback.
+The browser talks to `/api/proxy/*`, handled by `frontend/src/app/api/proxy/[...path]/route.ts`. That route enforces same-origin writes and forwards the HttpOnly cookie to the Express service. `API_INTERNAL_URL` selects the private upstream URL; local development defaults to `http://127.0.0.1:4000`. `DATABASE_URL` and `BETTER_AUTH_SECRET` are server-only. `GROQ_API_KEY` enables AI recommendations through Groq and `FOUNDRY_AI_MODEL` can select a Groq model (default `openai/gpt-oss-20b`); when generation fails, recommendations use a transparent lexical fallback.
 
 ## Data and safety
 

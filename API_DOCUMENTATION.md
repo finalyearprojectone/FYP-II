@@ -27,11 +27,13 @@ See the [marketplace API contract](backend/src/modules/ariba/README.md#api-contr
 
 ## Laiba — Recommendations & auctions
 
-- `POST /recommendations` — `{ "requirements": "..." }`; returns AI-ranked projects and explanations through Vercel AI Gateway, or falls back to transparent keyword matching when generation is unavailable. `FOUNDRY_AI_MODEL` optionally selects a configured Gateway model.
-- `GET /auctions`, `GET /auctions/mine` — public active auctions and the current user’s bid history.
-- `POST /auctions` — project owner enables an auction for an approved project with a future end date.
-- `PATCH /auctions/:id/status` — owner/admin activates or cancels an auction.
-- `POST /auctions/:id/bids` — authenticated bidder must not own the project; auction status, deadline, and increasing bid amount are validated transactionally.
+- `POST /recommendations` — signed-in users only; `{ "requirements": "..." }` (12–2000 characters, with at least one meaningful keyword or technology). Only `APPROVED` projects whose owners are not suspended are considered, and a stated budget ("under 400", "budget 2k") excludes projects priced more than 15% above it before ranking. Returns `{ data, method, note, criteria, understanding?, fallbackReason? }`. `method` is `ai` (AI ranking through Groq with strict structured output, 20-second timeout, ids grounded to eligible candidates, currency symbols removed from AI text because prices have no currency), `keyword-fallback` (weighted keyword matching when AI is not configured, times out, or fails; `fallbackReason` gives the category) or `none` (no eligible projects). Each item has public project fields only, `score`, `scoreType` (`ai-relevance` or `keyword-match`), `explanation`, `matchedNeeds` and `evidence` (matched keywords, technologies, features and budget fit). Limited to 6 requests per minute and 40 per hour per user (`429` with `Retry-After`). `FOUNDRY_AI_MODEL` optionally selects a Groq model (default `openai/gpt-oss-20b`); `GROQ_API_KEY` belongs in `backend/.env` only.
+- `GET /auctions` — public list of live (`ACTIVE`/`UPCOMING`, not yet ended) auctions whose project is APPROVED and whose owner is not suspended, with the highest bid and bid count.
+- `GET /auctions/mine` — the signed-in user's bids (`id`, `auctionId`, `amount`, `createdAt`), each with `leading`, the auction's effective status, highest bid, and whether the project is still publicly available.
+- `POST /auctions` — the owner of an APPROVED project enables its auction with a starting bid (max two decimals) and a future end date. Each project can have only one auction; a second attempt returns 409 `AUCTION_EXISTS`.
+- `PATCH /auctions/:id/status` — owner or admin sets `CANCELLED` or `ACTIVE`. Ended auctions are read-only (409). A cancelled auction can be reactivated only before its end date, while the project is APPROVED and the owner is not suspended; earlier bids are kept.
+- `POST /auctions/:id/bids` — BUYER role only (guests 401, other roles 403; owners cannot bid). Inside one transaction that locks the auction row (`SELECT … FOR UPDATE`), the auction must be active and not ended, the project APPROVED and its owner not suspended. The first bid must be at least the starting bid; every later bid must exceed the current highest bid. Amounts have at most two decimal places and are compared in whole cents.
+- Auction `status` in responses is effective: an active auction whose `endsAt` has passed is reported as `ENDED` (no background job; the stored value is unchanged).
 
 All auction records are interest signals only. No endpoint handles payments, escrow, commission, refunds, or settlement.
 

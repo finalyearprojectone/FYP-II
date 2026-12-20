@@ -1,0 +1,123 @@
+/* AI recommendation page and match cards. Uses the shared design tokens only, so dark mode follows automatically. */
+
+.match-summary {
+  display: grid;
+  gap: 10px;
+  margin-block: 20px;
+  padding: var(--tile-pad, 18px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  font-size: 14px;
+}
+.match-summary p {
+  margin: 0;
+  text-align: start;
+}
+.match-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.match-method {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.match-summary[data-method='keyword-fallback'] {
+  border-color: color-mix(in srgb, var(--warm) 45%, var(--line));
+}
+.match-summary[data-method='keyword-fallback'] .match-method {
+  background: color-mix(in srgb, var(--warm) 14%, var(--card));
+  color: var(--warm);
+}
+.match-summary[data-method='keyword-fallback'] .match-summary-head p {
+  color: var(--warm);
+}
+.match-criteria {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+.match-criteria div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.match-criteria dt {
+  font-weight: 800;
+  white-space: nowrap;
+}
+.match-criteria dt::after {
+  content: ':';
+}
+.match-criteria dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+.match-card .match-score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--accent);
+}
+.match-card .match-score strong {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.match-card .match-score span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.match-card .match-score[data-type='keyword-match'] {
+  color: var(--warm);
+}
+.match-card .mini-tag[data-matched] {
+  background: var(--accent);
+  color: var(--card);
+}
+.match-card .match-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.match-card .budget-fit {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--teal);
+}
+.match-card .budget-fit[data-status='slightly-over'] {
+  color: var(--warm);
+}
+.match-card .reason p {
+  margin: 4px 0 0;
+}
+.match-card .match-needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.match-card .match-needs li {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+}
+.match-card .match-evidence {
+  font-size: 13px;
+  opacity: 0.85;
+}

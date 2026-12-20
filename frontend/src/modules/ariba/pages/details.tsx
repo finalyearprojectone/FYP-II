@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/discovery'
 import { EmptyState } from '@/components/empty-state'
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { auctionStatusLabel, effectiveAuctionStatus, formatAmount, formatEnd } from '@/modules/laiba/utils/auctions'
 export default function Details() {
   return (
     <Suspense fallback={<Skeleton />}>
@@ -276,13 +277,16 @@ function Detail() {
                     </details>
                   </>
                 )}
-                {!mine && project.auction && (
+                {!mine && project.auction && effectiveAuctionStatus(project.auction) === 'ACTIVE' && (
                   <div className="auction-note">
                     <span className="section-kicker">Optional auction · No payments</span>
-                    <span className="mini-tag">{project.auction.status.toLowerCase()}</span>
-                    <strong>Starting bid {project.auction.startingBid}</strong>
-                    <span>Highest bid: {project.auction.bids[0]?.amount ?? 'No bids'}</span>
-                    <span>Ends {new Date(project.auction.endsAt).toLocaleDateString()}</span>
+                    <span className="mini-tag">{auctionStatusLabel.ACTIVE}</span>
+                    <strong>Starting bid {formatAmount(project.auction.startingBid)}</strong>
+                    <span>
+                      Highest bid:{' '}
+                      {project.auction.bids[0] ? formatAmount(project.auction.bids[0].amount) : 'No bids'}
+                    </span>
+                    <span>Ends {formatEnd(project.auction.endsAt)}</span>
                     <Link className="link-arrow" href="/auctions">
                       View auction →
                     </Link>

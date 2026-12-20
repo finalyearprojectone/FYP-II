@@ -1,11 +1,29 @@
 'use client'
 import { FormEvent, useState } from 'react'
 import { apiRequest } from '@/lib/api'
+import { useDecision } from '@/components/decision'
+import {
+  auctionStatusLabel,
+  effectiveAuctionStatus,
+  formatAmount,
+  formatEnd,
+} from '@/modules/laiba/utils/auctions'
 import type { Project } from '../types'
+
+// datetime-local inputs use the browser's local time, so the minimum must be a local
+// "YYYY-MM-DDTHH:mm" string, not a UTC one from toISOString().
+function localDateTimeInput(date: Date) {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 export function ExistingAuction({ project, mutate }: { project: Project; mutate: () => Promise<unknown> }) {
   const id = project.id
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ask = useDecision()
+  const status = project.auction ? effectiveAuctionStatus(project.auction) : null
   async function createAuction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
@@ -27,17 +45,28 @@ export function ExistingAuction({ project, mutate }: { project: Project; mutate:
     }
   }
   async function toggleAuction() {
-    if (!project?.auction) return
-    const status = project.auction.status === 'ACTIVE' ? 'CANCELLED' : 'ACTIVE'
+    if (!project.auction || (status !== 'ACTIVE' && status !== 'CANCELLED')) return
+    const next = status === 'ACTIVE' ? 'CANCELLED' : 'ACTIVE'
+    if (
+      next === 'CANCELLED' &&
+      (await ask({ title: 'Cancel this auction? Buyers will no longer be able to bid.', action: 'Cancel auction' })) ===
+        null
+    )
+      return
+    setError('')
+    setNotice('')
+    setBusy(true)
     try {
       await apiRequest(`/auctions/${encodeURIComponent(project.auction.id)}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status: next }),
       })
-      setNotice(status === 'ACTIVE' ? 'Auction enabled.' : 'Auction disabled.')
+      setNotice(next === 'ACTIVE' ? 'Auction reactivated. Earlier bids are kept.' : 'Auction cancelled.')
       await mutate()
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Auction status could not be changed.')
+    } finally {
+      setBusy(false)
     }
   }
   return (
@@ -48,15 +77,21 @@ export function ExistingAuction({ project, mutate }: { project: Project; mutate:
           <p className="muted-copy">
             Bids are interest signals only; this platform never processes payments.
           </p>
-          {project.auction ? (
+          {project.auction && status ? (
             <>
               <p className="muted-copy">
-                {project.auction.status.toLowerCase()} · starts at {project.auction.startingBid} · ends{' '}
-                {new Date(project.auction.endsAt).toLocaleString()}
+                {auctionStatusLabel[status]} · starting bid {formatAmount(project.auction.startingBid)} ·{' '}
+                {status === 'ENDED' ? 'ended' : 'ends'} {formatEnd(project.auction.endsAt)}
               </p>
-              <button className="button button-secondary" onClick={toggleAuction}>
-                {project.auction.status === 'ACTIVE' ? 'Disable auction' : 'Enable auction'}
-              </button>
+              {status === 'ACTIVE' || status === 'CANCELLED' ? (
+                <button className="button button-secondary" onClick={toggleAuction} disabled={busy}>
+                  {status === 'ACTIVE' ? 'Cancel auction' : 'Reactivate auction'}
+                </button>
+              ) : (
+                <p className="muted-copy">
+                  This auction has ended and is read-only. Each project can have only one auction.
+                </p>
+              )}
             </>
           ) : (
             <form className="form-stack" onSubmit={createAuction}>
@@ -69,7 +104,7 @@ export function ExistingAuction({ project, mutate }: { project: Project; mutate:
                 <input
                   name="endsAt"
                   type="datetime-local"
-                  min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+                  min={localDateTimeInput(new Date(Date.now() + 60000))}
                   required
                 />
               </label>

@@ -4,13 +4,27 @@ import { EmptyState } from '@/components/empty-state'
 import Link from 'next/link'
 import useSWR from 'swr'
 import { apiRequest } from '@/lib/api'
+import { auctionStatusLabel, effectiveAuctionStatus, formatAmount, formatEnd } from '@/modules/laiba/utils/auctions'
 
 type Bid = {
   id: string
   amount: string
   createdAt: string
-  auction: { status: string; endsAt: string; project: { id: string; title: string } }
+  leading?: boolean
+  auction: {
+    status: string
+    endsAt: string
+    highestBid?: string | null
+    project: { id: string; title: string; available?: boolean }
+  }
 }
+
+function standing(bid: Bid, status: string) {
+  if (status === 'CANCELLED') return 'Auction cancelled'
+  if (status === 'ENDED') return bid.leading ? 'Highest bid when the auction ended' : 'Auction ended'
+  return bid.leading ? 'Your bid is the highest' : 'Outbid'
+}
+
 export default function MyBidsPage() {
   const { data, error, isLoading } = useSWR<{ data: Bid[] }>('/auctions/mine', () =>
     apiRequest<{ data: Bid[] }>('/auctions/mine'),
@@ -33,7 +47,9 @@ export default function MyBidsPage() {
         )}
         {error && (
           <p className="status-box" role="alert">
-            Sign in to view your bids.
+            {error instanceof Error && /sign in|session|authenticat/i.test(error.message)
+              ? 'Sign in to view your bids.'
+              : 'Your bids could not load. Please try again shortly.'}
           </p>
         )}
         {!isLoading && !error && data?.data.length === 0 && (
@@ -46,20 +62,34 @@ export default function MyBidsPage() {
           />
         )}
         <div className="listing-grid">
-          {data?.data.map((bid) => (
-            <article className="listing-card" key={bid.id}>
-              <span className="mini-tag">{bid.auction.status.toLowerCase()}</span>
-              <h2>{bid.auction.project.title}</h2>
-              <p className="price-note">Interest signal · {bid.amount}</p>
-              <p className="muted-copy">
-                Placed {new Date(bid.createdAt).toLocaleDateString()} · Auction ends{' '}
-                {new Date(bid.auction.endsAt).toLocaleDateString()}
-              </p>
-              <Link href={`/projects/${bid.auction.project.id}`} className="link-arrow">
-                View project →
-              </Link>
-            </article>
-          ))}
+          {data?.data.map((bid) => {
+            const status = effectiveAuctionStatus(bid.auction)
+            const available = bid.auction.project.available !== false
+            return (
+              <article className="listing-card" key={bid.id}>
+                <span className="mini-tag">{auctionStatusLabel[status]}</span>
+                <h2>{bid.auction.project.title}</h2>
+                <p className="price-note">
+                  Interest signal · {formatAmount(bid.amount)}
+                </p>
+                <p className="muted-copy">
+                  {standing(bid, status)}
+                  {bid.auction.highestBid != null && ` · Highest bid ${formatAmount(bid.auction.highestBid)}`}
+                </p>
+                <p className="muted-copy">
+                  Placed {formatEnd(bid.createdAt)} · {status === 'ACTIVE' ? 'Ends' : 'End date'}{' '}
+                  {formatEnd(bid.auction.endsAt)}
+                </p>
+                {available ? (
+                  <Link href={`/projects/${bid.auction.project.id}`} className="link-arrow">
+                    View project →
+                  </Link>
+                ) : (
+                  <p className="muted-copy">This project is no longer publicly listed.</p>
+                )}
+              </article>
+            )
+          })}
         </div>
       </div>
     </main>

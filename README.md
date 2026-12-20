@@ -53,7 +53,7 @@ Edit **backend/.env** locally. The root **.env.example** is the backend template
 | `WEB_ORIGIN`, `API_PORT` | Exact browser origin without a trailing slash and Express port. Defaults are `http://localhost:3000` and `4000`. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Mail host, port, authorized account, SMTP credential and approved sender. Use port 465 for implicit TLS or 587 with STARTTLS. |
 | `FOUNDRY_ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Private [administrator creation](docs/ADMIN_SETUP_GUIDE.md) inputs. Use an unused email. |
-| `FOUNDRY_AI_MODEL`, `AI_GATEWAY_API_KEY` | Optional Gateway model override and server-side AI Gateway authentication |
+| `FOUNDRY_AI_MODEL`, `GROQ_API_KEY` | Optional Groq model override (default `openai/gpt-oss-20b`) and server-side Groq API key for AI recommendations |
 | `PROJECT_FILE_MB` | Optional per-file limit for project uploads in MiB. Defaults to 5 and accepts positive values up to 5. |
 | `TEST_DATABASE_URL` | Optional for development. Tests and demos read the shell first, then `backend/.env`. Use a dedicated local `foundry_test` database. |
 
