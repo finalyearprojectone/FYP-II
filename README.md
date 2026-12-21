@@ -29,6 +29,8 @@ This pnpm workspace runs two TypeScript applications. The browser calls the Next
 
 Install from the root. The root package provides the web dependencies and shared tooling, including the AI SDK used by the API. Keep the workspace together.
 
+Use `frontend/src/app/icon.svg` as the source for the Foundry mark. Next.js serves the favicon and Apple icon from `frontend/src/app/` and static logo URLs from `frontend/public/`. When changing the mark, update the matching assets in the repository's root `public/` folder too.
+
 ## Local setup
 
 Use Node.js 22.14 or later in the 22.x line, pnpm 12.3.4 and a running PostgreSQL server. Have a database account that can create tables in a new empty database. An SMTP account is needed to register users and recover passwords.

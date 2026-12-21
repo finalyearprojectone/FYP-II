@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   description:
     'Discover student-built projects, discuss meaningful real-world challenges, and find ideas worth building.',
   applicationName: 'Foundry',
-  icons: { icon: '/icon.svg' },
+  openGraph: { siteName: 'Foundry' },
 }
 
 export const viewport: Viewport = {
