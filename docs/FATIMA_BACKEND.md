@@ -110,7 +110,11 @@ Paths below are relative to /api on Express or /api/proxy in the browser. Send J
 | Participant | POST /conversations/:id/messages | body of 1 to 5000 trimmed characters |
 | Participant | POST /conversations/:id/voice | Multipart audio field with mono 16 kHz signed little-endian PCM16 samples, 60 seconds maximum |
 | Participant | GET /conversations/:id/voice/:messageId | Private WAV playback. Thread responses include voice.messageId for recordings and omit raw samples. |
-| Signed in | GET /notifications | Up to 40 personal entries, unread first, and the full unread count |
+| Signed in | GET /notifications | Personal entries newest first, unread count and more flag. The limit defaults to 40 and accepts 1–500 |
+| Signed in | GET /notifications/stream | Server-sent refresh signals for this account |
+| Signed in | PATCH /notifications/:id/unread | Marks a personal item unread |
+| Signed in | GET /users/me/overview | Three [role-specific dashboard counts](../API_DOCUMENTATION.md) |
+| Admin | GET /admin/activity | Seven-day event counts by category, deduplicated across recipients |
 | Signed in | PATCH /notifications/:id/read or /notifications/read-all | Marks only the current account's notifications as read |
 | Member | POST /reports | One target ID, reason of 5 to 200 characters and optional details up to 2000 |
 | COMMUNITY_MEMBER | GET /users/me/discussions | Visible authored posts with comment counts, the latest three visible responses from other users and their total. The session determines ownership. |
@@ -123,7 +127,7 @@ Paths below are relative to /api on Express or /api/proxy in the browser. Send J
 | Admin | PATCH /admin/reports/:id/status | REVIEWED, RESOLVED or DISMISSED |
 | Admin | PATCH /admin/challenges/:id/moderation and PATCH /admin/comments/:id/moderation | hidden boolean replaces permanent removal from the moderation panel |
 
-Migration 4_messaging adds VoiceClip and Notification. Message delivery, project decisions and report reviews create recipient notifications in the same transaction. The bell refreshes every 15 seconds and on opening. Click a notification to mark it read and follow its link.
+Migration 4_messaging adds VoiceClip and Notification. Message delivery, project decisions and report reviews create recipient notifications in the same transaction. The bell refreshes on opening, on server-sent events and every 30 seconds. Opening a notification marks it read and checks the destination against current access. Report alerts to content owners omit the reporter’s identity.
 
 In Messages, Enter sends and Shift+Enter adds a line. Recording requires HTTPS or localhost and microphone permission. Preview or discard the recording before sending. Dictation inserts editable text and depends on browser speech recognition, which may send audio to the browser vendor for processing.
 

@@ -32,6 +32,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const { notice, logout } = useSignOut()
   const trigger = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLElement>(null)
   const { dark, toggleTheme } = useTheme()
   const { data, error, isLoading } = useSWR('session', async () => {
     const response = await fetch('/api/proxy/auth/session?optional=1', { cache: 'no-store' })
@@ -47,6 +48,23 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setOpen(false)
   }, [path])
+  useEffect(() => {
+    if (!open) return
+    const desktop = window.matchMedia('(min-width: 1021px)')
+    const close = () => setOpen(false)
+    function dismiss(event: Event) {
+      const target = event.target as Node
+      if (!menu.current?.contains(target) && !trigger.current?.contains(target)) close()
+    }
+    desktop.addEventListener('change', close)
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    return () => {
+      desktop.removeEventListener('change', close)
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+    }
+  }, [open])
   const links = [
     ['/projects', 'Projects'],
     ['/challenges', 'Challenges'],
@@ -81,11 +99,12 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
       {children}
     </AdminLayout>
   )
+  const active = links.find(([href]) => path === href) ?? links.find(([href]) => path.startsWith(href + '/'))
   const items = links.map(([href, label]) => (
     <Link
       key={href}
       href={href}
-      aria-current={path === href || path.startsWith(href + '/') ? 'page' : undefined}
+      aria-current={active?.[0] === href ? 'page' : undefined}
       onClick={() => setOpen(false)}
     >
       {href === '/recommendations' && <Sparkles size={16} />}
@@ -100,7 +119,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
       <header
         className="topbar"
         onKeyDown={(e) => {
-          if (e.key === 'Escape') {
+          if (open && e.key === 'Escape') {
             setOpen(false)
             trigger.current?.focus()
           }
@@ -154,7 +173,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         {open && (
-          <nav id="menu" className="mobile-nav" aria-label="Menu" onClick={() => setOpen(false)}>
+          <nav ref={menu} id="menu" className="mobile-nav" aria-label="Menu" onClick={() => setOpen(false)}>
             {items}
             {user ? (
               <>

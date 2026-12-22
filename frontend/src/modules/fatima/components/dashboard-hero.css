@@ -1,0 +1,135 @@
+.member-home .shell .member-hero {
+  --feature: var(--accent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(190px, 29%, 312px);
+  align-items: center;
+  gap: 0 18px;
+  padding: clamp(20px, 3vw, 34px);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 66% 135% at 100% 12%, color-mix(in srgb,var(--feature) 20%,transparent),transparent),
+    linear-gradient(120deg,var(--card) 22%,var(--accent-soft));
+  box-shadow: var(--surface-shadow);
+}
+.member-home[data-workspace=BUYER] .shell .member-hero {
+  --feature: var(--blue);
+  border-radius: 24px 24px 0 0;
+}
+.member-home[data-workspace=COMMUNITY_MEMBER] .shell .member-hero {
+  --feature: var(--teal);
+  border-inline-start: 1px solid var(--line);
+}
+.member-hero .hero-intro { align-self: end; }
+.member-hero .hero-intro .section-kicker { color: var(--feature); }
+.member-home .hero-intro .dashboard-greeting { margin: 16px 0 20px; gap: 16px; }
+.member-home .hero-intro .dashboard-greeting .avatar { width: 52px; height: 52px; font-size: 18px; }
+.member-home .shell .dashboard-greeting h1 { margin: 0; font-size: clamp(26px, 3vw, 40px); }
+.member-hero nav.hero-ctas { align-self: start; margin: 0; gap: 10px; }
+.workspace-art {
+  display: block;
+  color: var(--feature, var(--accent));
+  width: 100%;
+  grid-area: 1 / 2 / 3;
+  pointer-events: none;
+  overflow: visible;
+}
+.hero-metrics {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 12px;
+  margin-top: 22px;
+}
+.hero-metrics a {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  background: color-mix(in srgb,var(--card) 88%,transparent);
+  border: 1px solid color-mix(in srgb,var(--feature) 16%,var(--card));
+  border-radius: 16px;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.hero-metrics a > svg:first-child {
+  grid-row: 1/3;
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border-radius: 13px;
+  background: color-mix(in srgb,currentColor 10%,var(--card));
+  color: var(--feature);
+}
+.hero-metrics a:nth-child(2) > svg:first-child { color: var(--warm); }
+.hero-metrics a:nth-child(3) > svg:first-child { color: var(--teal); }
+.hero-metrics a > svg:last-child { grid-area: 1 / 3; width: 16px; height: 16px; }
+.metric-number { font-variant-numeric: tabular-nums; }
+.hero-metrics :is(.metric-number,.metric-loading) {
+  grid-area: 2 / 2 / 3 / 4;
+  font-weight: 800;
+  font-size: 26px;
+  color: var(--foreground);
+  line-height: 1.15;
+}
+.hero-metrics .metric-loading { width: 2em; height: 1.15em; background: var(--line); border-radius: 6px; }
+.hero-metrics a:is(:hover,:focus-visible) { border-color: var(--feature); transform: translateY(-2px); }
+.hero-metrics a:hover > svg:last-child { color: var(--feature); transform: translate(2px,-2px); }
+.admin-content .review-heading { justify-content: space-between; }
+.admin-content .review-heading .workspace-art { color: #99fff0; width: 30%; height: auto; background: transparent; padding: 0; }
+.admin-content .review-heading .overview-title { margin: 10px 0; line-height: 1.17; color: white; }
+.review-heading .section-kicker { color: #99fff0; }
+.review-heading .section-kicker::before { background: currentColor; }
+.review-heading p { font-size: 16px; font-weight: 600; }
+.admin-content .review-links { margin-top: 18px; }
+.activity-overview {
+  margin-top: 16px;
+  padding: 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.activity-overview .section-head { margin-bottom: 12px; }
+.activity-overview h2 { font-size: 19px; }
+.activity-overview small { color: var(--muted); }
+.activity-overview dl { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit,minmax(min(100%,194px),1fr)); }
+.activity-overview dl > div, .activity-overview dt { display: flex; align-items: center; gap: 8px; }
+.activity-overview dl > div { padding: 10px; border-radius: 12px; background: var(--background); }
+.activity-overview dt { font-size: 13px; font-weight: 600; color: var(--muted); }
+.activity-overview dt svg { width: 17px; color: var(--accent); }
+.activity-overview dd { font-weight: 800; margin-left: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .art-float { animation: workspace-float 5s ease-in-out infinite; }
+  .hero-metrics a { animation: enter .4s ease-out backwards; }
+  .hero-metrics a:nth-child(2) { animation-delay: .06s; }
+  .hero-metrics a:nth-child(3) { animation-delay: .12s; }
+  @keyframes workspace-float { 50% { transform: translateY(-6px); } }
+}
+@media (max-width: 940px) {
+  .hero-metrics a { padding: 12px; gap: 4px 8px; }
+  .hero-metrics a > svg:first-child { width: 34px; height: 34px; padding: 7px; }
+  .hero-metrics a > svg:last-child { display: none; }
+  .member-hero nav.hero-ctas { grid-column: 1/-1; margin-top: 8px; }
+  .member-hero .workspace-art { grid-row: 1; }
+}
+@media (max-width: 660px) {
+  .member-home .shell .member-hero { padding: 18px 14px 14px; grid-template-columns: minmax(0,1fr) 27%; gap: 12px 4px; }
+  .member-home .hero-intro .dashboard-greeting { margin: 8px 0; }
+  .member-home .shell .dashboard-greeting h1 { font-size: clamp(21px,5.7vw,28px); }
+  .member-home .hero-intro .dashboard-greeting .avatar { display: none; }
+  .member-home .hero-intro .section-kicker { font-size: 10px; letter-spacing: .08em; }
+  .member-hero nav.hero-ctas { margin: 0; }
+  .hero-metrics { gap: 6px; margin: 0; }
+  .hero-metrics a { display: flex; flex-direction: column; padding: 10px 3px; font-size: 12px; text-align: center; gap: 5px; border-radius: 12px; }
+  .hero-metrics a > svg:first-child { height: 20px; width: 20px; background: transparent; padding: 0; }
+  .hero-metrics :is(.metric-number,.metric-loading) { font-size: 21px; order: 1; margin-top: auto; }
+  .admin-content .review-heading .workspace-art { width: 26%; align-self: center; }
+  .admin-content .review-heading .overview-title { font-size: 24px; }
+  .review-heading p { font-size: 14px; }
+  .activity-overview { padding: 14px; }
+}
+@media (max-width: 385px) {
+  .hero-metrics a { font-size: 11px; }
+}

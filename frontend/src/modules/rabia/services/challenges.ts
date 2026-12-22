@@ -9,9 +9,19 @@ export function listChallenges(query: { q?: string; category?: string; page?: nu
   if (query.limit) params.set('limit', String(query.limit))
   if (query.q) params.set('q', query.q)
   if (query.category) params.set('category', query.category)
-  return apiRequest<{ data: ChallengeSummary[] }>(`/challenges?${params.toString()}`)
+  return apiRequest<{ data: ChallengeSummary[]; pagination: { more: boolean } }>(
+    `/challenges?${params.toString()}`,
+  )
 }
 
 export function listChallengeCategories() {
   return apiRequest<{ data: ChallengeCategory[] }>('/categories/challenges')
+}
+
+export function isChallengeFeed(key: unknown) {
+  return (
+    key === 'home-discussions' ||
+    key === 'dashboard-challenges' ||
+    (Array.isArray(key) && ['challenges', '/users/me/discussions'].includes(key[0]))
+  )
 }

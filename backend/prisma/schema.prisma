@@ -89,6 +89,7 @@ model User {
   messages          Message[]
   bids              Bid[]
   challengeVotes    ChallengeVote[]
+  commentVotes      CommentVote[]
   reviews           Report[]         @relation("Reviewer")
   reports           Report[]         @relation("ReportAuthor")
   conversations     Conversation[]   @relation("ConversationMembers")
@@ -175,6 +176,8 @@ model Challenge {
 }
 
 model Comment {
+  ancestorHidden Boolean @default(false)
+  votes       CommentVote[]
   hidden      Boolean   @default(false)
   reports     Report[]
   id          String    @id @default(cuid())
@@ -190,6 +193,18 @@ model Comment {
   updatedAt   DateTime  @updatedAt
 
   @@index([challengeId, createdAt])
+  @@index([parentId])
+}
+
+model CommentVote {
+  commentId String
+  userId    String
+  createdAt DateTime @default(now())
+  comment   Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId])
+  @@index([userId])
 }
 
 model ChallengeVote {

@@ -49,7 +49,7 @@ export function Manage({
     <div className="mp-actions">
       <strong className={'mini-tag mp-' + p.status}>{p.status}</strong>
       {view && (
-        <Link className="link-arrow" href={path + '?mine=1'}>
+        <Link className="link-arrow project-link" href={path + '?mine=1'}>
           View
         </Link>
       )}

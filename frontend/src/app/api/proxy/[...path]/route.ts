@@ -67,6 +67,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
     return NextResponse.json({ error: { message: listing ? 'Choose up to 20 MB per submission.' : 'Image size must be 5 MB or less.' } }, { status: 413 })
   }
   const options: RequestInit & { duplex?: 'half' } = {
+    ...(path.at(-1) === 'stream' ? { signal: request.signal } : {}),
     method: request.method,
     headers,
     body:

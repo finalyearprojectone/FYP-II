@@ -53,20 +53,25 @@
   border: 1px solid var(--line);
 }
 .auth-layout aside {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   background: var(--sky);
-  padding: 48px 36px;
 }
 .auth-layout h2 {
-  font-size: clamp(32px, 3.5vw, 52px);
-  max-width: 380px;
+  margin: clamp(32px, 3vw, 44px) 9% 0;
+  font-size: clamp(32px, 3.3vw, 46px);
+  line-height: 1.1;
+  text-wrap: balance;
 }
 .auth-layout .launch {
-  right: 0;
-  bottom: 0;
+  position: static;
+  flex: none;
+  margin-top: auto;
+  align-self: flex-end;
   height: auto;
-  width: 130%;
+  width: 116%;
+  max-width: none;
   mask-image: none;
 }
 .auth-card,
@@ -665,10 +670,6 @@ input:read-only {
   }
   .ai-panel .button {
     margin: 0;
-  }
-  .auth-layout .launch {
-    width: 155%;
-    right: -15%;
   }
   .hero h1 {
     font-size: 6.9vw;

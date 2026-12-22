@@ -6,7 +6,9 @@ PostgreSQL is the canonical store. Prisma models and constraints live in `backen
 
 - `User` owns projects and challenges; authors comments, messages, and bids; participates in conversations; and files reports.
 - `ProjectCategory` has many projects. `Project` has one owner, one category, related cover, screenshot and document records, and at most one optional auction. Project status separates pending moderation from public approved discovery.
-- `ChallengeCategory` has many challenges. `Challenge` has one author, many comments, unique per-user votes, and reports. `Comment.parentId` represents nested replies without a separate reply table.
+- `ChallengeCategory` has many challenges. `Challenge` has one author, many comments, unique per-user votes, and reports. `Comment.parentId` references another comment. Replies can target any visible comment in the same challenge. Deleting a parent cascades through its descendants.
+- Migration `6_rabia_threads` indexes `Comment.parentId` and backfills `ancestorHidden`. Moderation updates this flag separately from each comment’s own `hidden` state. The composite key on `CommentVote(commentId, userId)` permits one like per account per comment or reply.
+- `Notification` stores a recipient, title, link, creation time and optional read time. New IDs combine the category, a digest of the event key and the recipient ID to prevent duplicate delivery. Existing notification IDs remain valid.
 - `Conversation` has multiple users and an ordered collection of messages; each message records its sender. Application services must verify conversation membership on every read and write.
 - `Auction` belongs to one project; bids belong to both an auction and a bidder. Auction data records bid intent only; it does not process or track financial transactions.
 - `Report` belongs to its author and targets one project, challenge or comment and optionally references a reviewing administrator, with an indexed moderation status.

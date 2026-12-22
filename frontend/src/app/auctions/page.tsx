@@ -4,7 +4,7 @@ import { Gavel } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Avatar, type AvatarUser } from '@/components/avatar'
 import Link from 'next/link'
-import { FormEvent, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { apiRequest } from '@/lib/api'
 import { useViewer } from '@/modules/ariba/components/management'
@@ -35,6 +35,11 @@ export default function AuctionsPage() {
   const { data, error, isLoading, mutate } = useSWR('auctions', () =>
     apiRequest<{ data: Auction[] }>('/auctions').then((result) => result.data),
   )
+
+  const loaded = !!data
+  useEffect(() => {
+    if (loaded && location.hash.startsWith('#auction-')) document.getElementById(location.hash.slice(1))?.scrollIntoView()
+  }, [loaded])
 
   async function placeBid(event: FormEvent<HTMLFormElement>, auctionId: string) {
     event.preventDefault()
@@ -139,19 +144,19 @@ export default function AuctionsPage() {
             href="/projects"
           />
         )}
-        <div className="listing-grid">
+        <div className="listing-grid auction-grid">
           {data?.map((auction) => {
             const status = effectiveAuctionStatus(auction)
             const message = messages[auction.id]
             const count = auction._count?.bids
             return (
-              <article key={auction.id} className="listing-card">
+              <article id={`auction-${auction.id}`} key={auction.id} className="listing-card project-card">
                 <span className="mini-tag">
                   <Gavel size={16} />
                   {auctionStatusLabel[status]}
                 </span>
                 <h2>
-                  <Link href={'/projects/' + auction.project.id}>{auction.project.title}</Link>
+                  <Link className="project-link" href={'/projects/' + auction.project.id}>{auction.project.title}</Link>
                 </h2>
                 <p className="person">
                   <Avatar user={auction.project.owner} />

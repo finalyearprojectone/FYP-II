@@ -1,3 +1,4 @@
+import { auctionClosed, auctionPublished, notify } from '../../fatima/services/notifications.service.js'
 import { Prisma, type AuctionStatus } from '@prisma/client'
 import { prisma } from '../../../database/prisma.js'
 
@@ -7,7 +8,7 @@ export const failure = (statusCode: number, message: string) => Object.assign(ne
 
 export type EffectiveStatus = AuctionStatus
 
-// ENDED is derived from endsAt, so no background job or stored transition is needed.
+// Enforce the deadline even between background sweeps.
 // A cancelled auction stays CANCELLED after its end date.
 export function effectiveStatus(auction: { status: AuctionStatus; endsAt: Date }, now = new Date()): EffectiveStatus {
   if ((auction.status === 'ACTIVE' || auction.status === 'UPCOMING') && auction.endsAt <= now) return 'ENDED'
@@ -44,8 +45,8 @@ export async function placeBid(auctionId: string, bidderId: string, amountCents:
         status: true,
         endsAt: true,
         startingBid: true,
-        project: { select: { ownerId: true, status: true, owner: { select: { isSuspended: true } } } },
-        bids: { orderBy: [{ amount: 'desc' }, { createdAt: 'asc' }], take: 1, select: { amount: true } },
+        project: { select: { title: true, ownerId: true, status: true, owner: { select: { isSuspended: true } } } },
+        bids: { orderBy: [{ amount: 'desc' }, { createdAt: 'asc' }], take: 1, select: { amount: true, bidderId: true } },
       },
     })
     if (effectiveStatus(auction) !== 'ACTIVE') throw notAccepting()
@@ -56,10 +57,19 @@ export async function placeBid(auctionId: string, bidderId: string, amountCents:
       throw failure(400, `Your bid must be at least the starting bid of ${formatAmount(toCents(auction.startingBid))}.`)
     if (highest && amountCents <= toCents(highest.amount))
       throw failure(400, `Your bid must be higher than the current highest bid of ${formatAmount(toCents(highest.amount))}.`)
-    return tx.bid.create({
+    const bid = await tx.bid.create({
       data: { auctionId, bidderId, amount: new Prisma.Decimal(formatAmount(amountCents)) },
       select: { id: true, auctionId: true, amount: true, createdAt: true },
     })
+    const title = auction.project.title
+    const href = '/auctions#auction-' + auctionId
+    await notify(tx, { kind: 'bid', event: bid.id, to: [auction.project.ownerId], href,
+      title: 'New bid of ' + bid.amount.toFixed(2) + ' · ' + title })
+    await notify(tx, { kind: 'bid', event: bid.id, to: 'admins', href, title: 'New auction bid · ' + title })
+    if (highest && highest.bidderId !== bidderId)
+      await notify(tx, { kind: 'outbid', event: bid.id, to: [highest.bidderId],
+        title: 'You were outbid · ' + title, href: '/my-bids' })
+    return bid
   })
 }
 
@@ -77,7 +87,7 @@ export async function changeAuctionStatus(
         id: true,
         status: true,
         endsAt: true,
-        project: { select: { ownerId: true, status: true, owner: { select: { isSuspended: true } } } },
+        project: { select: { title: true, ownerId: true, status: true, owner: { select: { isSuspended: true } } } },
       },
     })
     if (auction.project.ownerId !== actor.id && actor.role !== 'ADMIN')
@@ -90,6 +100,10 @@ export async function changeAuctionStatus(
       data: { status },
       select: { id: true, projectId: true, startingBid: true, endsAt: true, status: true, createdAt: true },
     })
+    if (auction.status !== status) {
+      if (status === 'ACTIVE') await auctionPublished(tx, auctionId, auction.project.title)
+      else await auctionClosed(tx, auctionId, auction.project.title, auction.project.ownerId, 'cancelled', crypto.randomUUID())
+    }
     return { ...updated, status: effectiveStatus(updated) }
   })
 }

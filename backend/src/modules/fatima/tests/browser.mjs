@@ -131,7 +131,7 @@ export async function verify({ origin, password, codes, image, challengeId }) {
     assert.equal(await page.locator('.admin-rail').count(),0)
     await visit('/projects')
     await page.locator('.listing-card').filter({hasText:'Campus shuttle tracker'}).getByRole('link').click()
-    await page.getByText('Contact creator',{exact:true}).click()
+    await page.getByText('Contact Project Owner',{exact:true}).click()
     await page.waitForURL('**/messages?thread=*')
     await layouts('/messages','.message-bubble')
     async function send(body) {

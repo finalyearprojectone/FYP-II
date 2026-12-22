@@ -1,3 +1,4 @@
+import { closeExpiredAuctions, notificationContext } from './modules/fatima/services/notifications.service.js'
 import { purgeExpired } from './modules/fatima/services/verification.service.js'
 import express from 'express'
 import cors from 'cors'
@@ -64,6 +65,7 @@ app.use((_req, res, next) => {
   next()
 })
 app.get('/api/health', (_req, res) => res.json({ data: { status: 'ok' } }))
+app.use('/api', notificationContext)
 app.use('/api/auth', authRoutes)
 app.use('/api/projects', projectRoutes)
 app.use('/api/challenges', challengeRoutes)
@@ -142,6 +144,9 @@ async function start() {
   const server = app.listen(port, '0.0.0.0')
   await once(server, 'listening')
   console.info(`Foundry API listening on ${port}`)
+  const sweep = () => closeExpiredAuctions().catch(() => console.error('[api] Auction closing failed'))
+  void sweep()
+  setInterval(sweep, 5000).unref()
   setInterval(
     () => purgeExpired().catch(() => console.error('[api] Verification cleanup failed')),
     60000,

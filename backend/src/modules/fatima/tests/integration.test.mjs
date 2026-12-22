@@ -223,6 +223,9 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     assert.equal(await prisma.profilePhoto.count({ where: { userId: buyer.id } }), 1)
     await request(path, fresh, undefined, 200, 'DELETE')
     await get(previous, 404)
+    const updates = (await call('notifications', fresh)).data.items
+    assert.ok(updates.some(n => n.title.includes('photo was updated')))
+    assert.ok(updates.some(n => n.title.includes('photo was removed')))
     assert.equal((await call('users/me', fresh)).data.user.imageUrl, null)
     assert.equal(await prisma.profilePhoto.count({ where: { userId: buyer.id } }), 0)
   })
@@ -298,6 +301,7 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     await audio(owner, 321, 400)
     await audio(owner, 1920002, 400)
     const clip = (await audio(owner, 32000, 201)).data
+    assert.ok((await call('notifications', buyer)).data.items.some(n => n.title.startsWith('Voice message from ')))
     assert.equal((await call(path, buyer)).data.messages.at(-1).voice.messageId, clip.id)
     const playback = path + '/voice/' + clip.id
     await call(playback, admin, 'GET', undefined, 404)
@@ -421,7 +425,8 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     await call('auth/session', buyer, 'GET', undefined, 401)
     await call('auth/login', null, 'POST', { email, password }, 401)
     await call('auth/login', null, 'POST', { email, password: next + 'x' }, 401)
-    await call('auth/login', null, 'POST', { email, password: next })
+    const renewed = await call('auth/login', null, 'POST', { email, password: next })
+    assert.ok((await call('notifications', renewed)).data.items.some(n => n.title.includes('password was reset')))
   })
   await t.test('legacy accounts must verify and expired reset grants cannot change a password', async () => {
     const email = 'legacy_user@example.test'

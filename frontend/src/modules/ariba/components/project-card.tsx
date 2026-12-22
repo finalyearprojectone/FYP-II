@@ -6,7 +6,7 @@ import { Badge, Cover } from '@/components/discovery'
 import type { ProjectSummary } from '../types'
 export function ProjectCard({ project: p, children }: { children?: ReactNode; project: ProjectSummary }) {
   return (
-    <article className="listing-card">
+    <article className="listing-card project-card">
       <div className="cover">
         {p.coverUrl ? (
           <img src={p.coverUrl} alt={p.title} loading="lazy" referrerPolicy="no-referrer" />
@@ -30,7 +30,7 @@ export function ProjectCard({ project: p, children }: { children?: ReactNode; pr
       </div>
       {p.expectedPrice && <strong className="price-note">Expected price · {p.expectedPrice}</strong>}
       {children ?? (
-        <Link className="link-arrow" href={'/projects/' + encodeURIComponent(p.id)}>
+        <Link className="link-arrow project-link" href={'/projects/' + encodeURIComponent(p.id)}>
           View project <ArrowUpRight />
         </Link>
       )}

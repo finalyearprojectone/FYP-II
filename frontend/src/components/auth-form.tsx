@@ -128,6 +128,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 <input
                   name="email"
                   type="email"
+                  aria-describedby="email-status"
+                  aria-invalid={!!email && (!valid || state === 'taken')}
                   autoComplete={signup ? 'email' : 'username'}
                   maxLength={254}
                   value={email}
@@ -139,7 +141,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   }}
                 />
               </label>
-              <div className="inline-status" aria-live="polite">
+              <div id="email-status" className="inline-status" aria-live="polite">
                 {email && !valid && 'Enter a valid email address.'}
                 {signup && state === 'checking' && (
                   <span>

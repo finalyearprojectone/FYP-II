@@ -1,3 +1,4 @@
+import { auctionPublished } from '../../fatima/services/notifications.service.js'
 import { Router } from 'express'
 import { auctionStatusInput, bidInput, createAuctionInput } from '../validators/auctions.validator.js'
 import { listActiveAuctions } from '../controllers/auctions.controller.js'
@@ -57,7 +58,7 @@ auctionRoutes.post('/', requireAuth, asyncHandler(async (req, res) => {
   const input = createAuctionInput.parse(req.body)
   const project = await prisma.project.findUnique({
     where: { id: input.projectId },
-    select: { ownerId: true, status: true, auction: { select: { id: true } } },
+    select: { title: true, ownerId: true, status: true, auction: { select: { id: true } } },
   })
   if (!project || project.ownerId !== req.user!.id || project.status !== 'APPROVED')
     return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Only the owner of an approved project can enable an auction.' } })
@@ -65,8 +66,12 @@ auctionRoutes.post('/', requireAuth, asyncHandler(async (req, res) => {
     res.status(409).json({ error: { code: 'AUCTION_EXISTS', message: 'This project already has an auction. Each project can have only one auction.' } })
   if (project.auction) return duplicate()
   try {
-    const auction = await prisma.auction.create({
-      data: { ...input, startingBid: (toCents(input.startingBid) / 100).toFixed(2), status: 'ACTIVE' },
+    const auction = await prisma.$transaction(async tx => {
+      const created = await tx.auction.create({
+        data: { ...input, startingBid: (toCents(input.startingBid) / 100).toFixed(2), status: 'ACTIVE' },
+      })
+      await auctionPublished(tx, created.id, project.title)
+      return created
     })
     return res.status(201).json({ data: { ...auction, status: effectiveStatus(auction) }, note: 'Auction records interest only. No payments are processed.' })
   } catch (error) {

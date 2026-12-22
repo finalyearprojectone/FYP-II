@@ -12,13 +12,14 @@ export function ChallengeCard({ challenge: c }: { challenge: ChallengeSummary })
       <div className="challenge-meta">
         <Avatar user={c.author} />
         {c.author.name}
+        <time dateTime={c.createdAt}>{new Date(c.createdAt).toLocaleDateString()}</time>
         <span>
           <ArrowUp size={16} />
-          {c._count.votes} upvotes
+          {c._count.votes} {c._count.votes === 1 ? 'upvote' : 'upvotes'}
         </span>
         <span>
           <MessageCircle size={16} />
-          {c._count.comments} replies
+          {c._count.comments} {c._count.comments === 1 ? 'comment' : 'comments'}
         </span>
       </div>
       <Link className="link-arrow" href={'/challenges/' + encodeURIComponent(c.id)}>

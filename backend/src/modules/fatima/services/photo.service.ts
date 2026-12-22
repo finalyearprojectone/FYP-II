@@ -1,3 +1,4 @@
+import { notify } from './notifications.service.js'
 import sharp from 'sharp'
 import { randomUUID } from 'node:crypto'
 import { prisma } from '../../../database/prisma.js'
@@ -43,7 +44,9 @@ export async function savePhoto(userId: string, bytes: Buffer | null) {
     if (bytes) {
       const data = { filename, content: new Uint8Array(bytes) }
       await tx.profilePhoto.upsert({ where: { userId }, create: { userId, ...data }, update: data })
-    } else await tx.profilePhoto.deleteMany({ where: { userId } })
+    } else if (!(await tx.profilePhoto.deleteMany({ where: { userId } })).count) return user
+    await notify(tx, { kind: 'account', event: filename, to: [userId],
+      title: bytes ? 'Your profile photo was updated.' : 'Your profile photo was removed.', href: '/profile' })
     return user
   })
 }

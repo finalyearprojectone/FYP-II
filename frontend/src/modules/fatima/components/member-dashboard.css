@@ -1,3 +1,4 @@
+.member-home { color: var(--foreground); }
 .member-hero {
   background: radial-gradient(circle at 95% 0, #22d3ee38, transparent 44%), linear-gradient(120deg, var(--accent-soft), var(--card));
   border: 1px solid var(--line);
@@ -16,6 +17,14 @@
 }
 .personal-feeds { grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr)); }
 .personal-feeds .member-feed { margin-bottom: 0; }
+.personal-feeds .member-feed > .feed-items > div:first-child > a { margin-top: 0; }
+.member-home .section-head > a { font-weight: 700; color: var(--accent); font-size: 14px; }
+.member-home .section-head > a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.member-home .role-counts span { font-size: 13px; font-variant-numeric: tabular-nums; }
+.member-home .discovery-search { border-top: 0; }
+.member-home .discovery-search :is(input,select) { background: var(--background); }
+.member-home .match-banner:hover svg:last-child { transform: translate(2px,-2px); }
+.member-home .personal-feeds a:not(.link-arrow) { line-height: 1.5; }
 .member-feed .section-head { margin-bottom: 16px; }
 .member-home .member-hero { padding: clamp(18px, 3vw, 32px); border-radius: var(--radius); }
 .member-home .dashboard-greeting { margin-block: 14px 20px; }
@@ -122,7 +131,12 @@
   border-radius: 20px;
   font-weight: 700;
 }
+.workspace-row :is(.project-link,span) { grid-column: 1/-1; overflow-wrap: anywhere; }
+.workspace-edit { position: relative; z-index: 2; font-weight: 600; color: var(--accent); padding: 4px; }
+.workspace-edit:hover { text-decoration: underline; }
 .workspace-row {
+  position: relative;
+  grid-template-columns: minmax(0,1fr) auto;
   display: grid;
   justify-items: start;
   gap: 14px;
@@ -133,7 +147,7 @@
 }
 .member-home :is(a,strong,h1) { min-width: 0; overflow-wrap: anywhere; }
 .member-home .personal-feeds a { grid-template-columns: minmax(0,1fr); gap: 6px; }
-.member-home section[id] { scroll-margin-top: 100px; }
+.member-home section[id] { scroll-margin-top: 16px; }
 .post-list { max-height: 26rem; overflow: auto; }
 .post-list > a:first-child { margin-top: 0; }
 @media (prefers-reduced-motion: no-preference) {

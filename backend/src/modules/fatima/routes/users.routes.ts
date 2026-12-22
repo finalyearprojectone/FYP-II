@@ -1,3 +1,5 @@
+import { notify } from '../services/notifications.service.js'
+import { visibleComment } from '../../rabia/services/challenges.service.js'
 import { photoRoutes } from './photo.routes.js'
 import { Router } from 'express'
 import { z } from 'zod'
@@ -8,14 +10,34 @@ import { asyncHandler } from '../../../shared/async-handler.js'
 export const userRoutes = Router()
 userRoutes.use(photoRoutes)
 
+userRoutes.get('/me/overview', requireAuth, asyncHandler(async (req, res) => {
+  const { id, role } = req.user!
+  const live = { status: 'ACTIVE', endsAt: { gt: new Date() }, project: { status: 'APPROVED', owner: { isSuspended: false } } } as const
+  const visible = { authorId: id, hidden: false }
+  const metrics = role === 'STUDENT' ? [
+    prisma.project.count({ where: { ownerId: id, status: 'APPROVED' } }),
+    prisma.project.count({ where: { ownerId: id, status: 'PENDING' } }),
+    prisma.auction.count({ where: { ...live, project: { ...live.project, ownerId: id } } }),
+  ] : role === 'BUYER' ? [
+    prisma.project.count({ where: live.project }),
+    prisma.auction.count({ where: live }),
+    prisma.auction.count({ where: { ...live, bids: { some: { bidderId: id } } } }),
+  ] : [
+    prisma.challenge.count({ where: visible }),
+    prisma.comment.count({ where: { challenge: visible, ...visibleComment, authorId: { not: id } } }),
+    prisma.challengeVote.count({ where: { challenge: visible } }),
+  ]
+  res.json({ data: await prisma.$transaction(metrics) })
+}))
+
 userRoutes.get('/me/discussions', requireAuth, requireRole('COMMUNITY_MEMBER'), asyncHandler(async (req, res) => {
   const authorId = req.user!.id
   const visible = { authorId, hidden: false }
-  const received = { challenge: visible, hidden: false, authorId: { not: authorId } }
+  const received = { challenge: visible, ...visibleComment, authorId: { not: authorId } }
   const [posts, responses, total] = await prisma.$transaction([
     prisma.challenge.findMany({
       where: visible, orderBy: { createdAt: 'desc' },
-      select: { id: true, title: true, _count: { select: { comments: { where: { hidden: false } } } } },
+      select: { id: true, title: true, _count: { select: { comments: { where: visibleComment } } } },
     }),
     prisma.comment.findMany({
       where: received, orderBy: { createdAt: 'desc' }, take: 3,
@@ -50,10 +72,16 @@ userRoutes.patch(
   requireAuth,
   asyncHandler(async (req, res) => {
     const input = profileInput.parse(req.body)
-    const user = await prisma.user.update({
-      where: { id: req.user!.id },
-      data: input,
-      select: { id: true, name: true, email: true, role: true, bio: true, imageUrl: true, createdAt: true },
+    const user = await prisma.$transaction(async tx => {
+      const previous = await tx.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { name: true, bio: true } })
+      const { updatedAt, ...profile } = await tx.user.update({
+        where: { id: req.user!.id }, data: input,
+        select: { id: true, name: true, email: true, role: true, bio: true, imageUrl: true, createdAt: true, updatedAt: true },
+      })
+      if (previous.name !== profile.name || previous.bio !== profile.bio)
+        await notify(tx, { kind: 'account', event: profile.id + updatedAt.toISOString(), to: [profile.id],
+          title: 'Your profile was updated.', href: '/profile' })
+      return profile
     })
     return res.json({ data: { user } })
   }),
@@ -141,10 +169,19 @@ userRoutes.patch(
       return res
         .status(403)
         .json({ error: { code: 'FORBIDDEN', message: 'Administrator accounts cannot be suspended here.' } })
-    const user = await prisma.user.update({
-      where: { id, role: { not: 'ADMIN' } },
-      data: { isSuspended: suspended },
-      select: { id: true, name: true, isSuspended: true },
+    const user = await prisma.$transaction(async tx => {
+      const changed = await tx.user.updateMany({
+        where: { id, role: { not: 'ADMIN' }, isSuspended: !suspended }, data: { isSuspended: suspended },
+      })
+      const target = await tx.user.findUniqueOrThrow({ where: { id },
+        select: { id: true, name: true, isSuspended: true, updatedAt: true } })
+      if (changed.count) {
+        const action = suspended ? 'suspended' : 'restored'
+        const event = id + ':' + action + target.updatedAt.toISOString()
+        await notify(tx, { kind: 'account', event, to: [id], title: 'Your account was ' + action, href: '/profile' })
+        await notify(tx, { kind: 'account', event, to: 'admins', title: 'Account ' + action + ' · ' + target.name, href: '/admin#Members' })
+      }
+      return { id, name: target.name, isSuspended: target.isSuspended }
     })
     return res.json({ data: { user } })
   }),

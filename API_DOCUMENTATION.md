@@ -18,11 +18,14 @@ See the [marketplace API contract](backend/src/modules/ariba/README.md#api-contr
 
 ## Rabia — Challenges
 
-- `GET /challenges?q=&category=&page=&limit=`, `GET /challenges/:id` — feed and discussion details.
-- `POST /challenges` — authenticated member posts a systemic issue, not a freelance task.
-- `PATCH /challenges/:id`, `DELETE /challenges/:id` — author or admin only.
-- `POST /challenges/:id/comments` — add a comment or reply with optional `parentId`.
-- `GET /challenges/:id/votes` — current user’s vote state; `PUT` and `DELETE` toggle the unique per-user vote.
+- `GET /challenges` returns visible challenges and `pagination` with `page`, `limit` and `more`. Optional filters include `q` (up to 100 characters), `category` (slug), `page` (starts at 1) and `limit` (1–50, default 15).
+- `GET /challenges/:id` returns the public discussion with its category, author, counts and visible comments. Use `parentId` to group replies and each comment’s `_count.votes` for its like count. `GET /challenges/:id/stream` sends public change signals over server-sent events. Fetch the discussion again on each signal.
+- `POST /challenges` requires a signed-in member, a real-world problem `title` (12–140 characters), `body` (80–12,000 characters) and an existing `categoryId`.
+- `PATCH /challenges/:id` accepts one or more of the same fields. Only the author or an administrator can edit or delete a challenge with `PATCH` or `DELETE`.
+- `POST /challenges/:id/comments` requires a signed-in user and `body` (2–3,000 characters). For a reply, supply the `parentId` of any visible comment or reply on the same challenge.
+- `PATCH /challenges/:id/comments/:commentId` updates only `body`. `DELETE` at the same path removes the comment and its replies. Both operations require the comment’s author and also apply to individual replies.
+- `GET /challenges/:id/votes` returns the signed-in user’s challenge vote state (`voted`) and liked comment IDs (`commentIds`). `PUT` adds the challenge vote and `DELETE` removes it.
+- `PUT /challenges/:id/comments/:commentId/votes` likes a visible comment or reply. `DELETE` removes the like. Both require a session, are idempotent and return `voted` and `count`.
 - `GET /categories/challenges` — challenge categories.
 
 ## Laiba — Recommendations & auctions
@@ -33,7 +36,7 @@ See the [marketplace API contract](backend/src/modules/ariba/README.md#api-contr
 - `POST /auctions` — the owner of an APPROVED project enables its auction with a starting bid (max two decimals) and a future end date. Each project can have only one auction; a second attempt returns 409 `AUCTION_EXISTS`.
 - `PATCH /auctions/:id/status` — owner or admin sets `CANCELLED` or `ACTIVE`. Ended auctions are read-only (409). A cancelled auction can be reactivated only before its end date, while the project is APPROVED and the owner is not suspended; earlier bids are kept.
 - `POST /auctions/:id/bids` — BUYER role only (guests 401, other roles 403; owners cannot bid). Inside one transaction that locks the auction row (`SELECT … FOR UPDATE`), the auction must be active and not ended, the project APPROVED and its owner not suspended. The first bid must be at least the starting bid; every later bid must exceed the current highest bid. Amounts have at most two decimal places and are compared in whole cents.
-- Auction `status` in responses is effective: an active auction whose `endsAt` has passed is reported as `ENDED` (no background job; the stored value is unchanged).
+- Responses treat `ACTIVE` and `UPCOMING` auctions as `ENDED` at the deadline. On startup and every five seconds, the API persists up to 50 closures and notifies owners, bidders and admins. Cancelled auctions remain cancelled.
 
 All auction records are interest signals only. No endpoint handles payments, escrow, commission, refunds, or settlement.
 
@@ -42,12 +45,15 @@ All auction records are interest signals only. No endpoint handles payments, esc
 - `POST /auth/email-availability`, `POST /auth/register`, `POST /auth/verify`, `POST /auth/resend`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/session`.
 - `POST /users/me/photo` accepts the multipart field `photo`. `DELETE /users/me/photo` removes the signed-in user's photo. `GET /users/photos/:filename` serves the active public WebP. See [profile photo storage and limits](docs/FATIMA_BACKEND.md#profile-photos).
 - `GET/PATCH /users/me` — current user’s profile.
+- `GET /users/me/overview` returns three dashboard counts in display order. Students see approved projects, pending projects and live auctions they own. Buyers see public projects, active auctions and active auctions they have bid on. Organizations see visible posts, responses from others and discussion upvotes.
 - `GET /users/me/discussions` requires a signed-in `COMMUNITY_MEMBER`. It returns the account’s visible challenges with comment counts, the three latest visible responses from other users and the total number of such responses.
 - `POST /conversations/start`, `GET /conversations`, `GET /conversations/:id`, `POST /conversations/:id/messages` — account-based messaging, restricted to conversation members.
 - `POST /reports` — report exactly one project, challenge or comment.
 - Admin-only: `GET /admin/stats`, `GET /admin/projects`, `PATCH /admin/projects/:id/status`, `GET /admin/challenges`, `PATCH /admin/challenges/:id/moderation`, `PATCH /admin/comments/:id/moderation`, `GET /admin/reports`, `GET /admin/reports/:id`, `PATCH /admin/reports/:id/status`, `GET /users`, `GET /users/:id`, `PATCH /users/:id/suspension`.
 - Participants can send recordings with `POST /conversations/:id/voice` and play them with `GET /conversations/:id/voice/:messageId`. See the [audio format and limits](docs/FATIMA_BACKEND.md#api-contract).
-- Signed-in users can check `GET /notifications`, open and mark a single item via `PATCH /notifications/:id/read`, or use `PATCH /notifications/read-all`.
+- `GET /notifications?limit=40` returns the signed-in user’s newest items first, total unread count and a `more` flag. The limit ranges from 1 to 500. `GET /notifications/stream` sends authenticated refresh signals without notification content.
+- `PATCH /notifications/:id/read` marks an item read and returns a visibility-checked `href`. Use `PATCH /notifications/:id/unread` to mark it unread or `PATCH /notifications/read-all` to clear the account’s unread count.
+- Admin-only `GET /admin/activity` returns distinct event totals by notification category for the last seven days, without recipient information or message content.
 - The [13 dashboard totals](docs/FATIMA_BACKEND.md#api-contract) include active and suspended accounts, project decisions and report outcomes. Active means unsuspended. Open reports include both OPEN and REVIEWED. The sibling `recent` object includes up to three registrations, submitted projects and reports each. No private conversations are included.
 - Guest navigation can use `GET /api/proxy/auth/session?optional=1` on Next.js. A missing cookie returns uncached JSON null. Express still requires authentication for `GET /api/auth/session`.
 

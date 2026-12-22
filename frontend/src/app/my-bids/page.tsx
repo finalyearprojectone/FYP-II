@@ -2,6 +2,7 @@
 
 import { EmptyState } from '@/components/empty-state'
 import Link from 'next/link'
+import { ArrowUpRight, Gavel } from 'lucide-react'
 import useSWR from 'swr'
 import { apiRequest } from '@/lib/api'
 import { auctionStatusLabel, effectiveAuctionStatus, formatAmount, formatEnd } from '@/modules/laiba/utils/auctions'
@@ -61,13 +62,13 @@ export default function MyBidsPage() {
             href="/auctions"
           />
         )}
-        <div className="listing-grid">
+        <div className="listing-grid auction-grid">
           {data?.data.map((bid) => {
             const status = effectiveAuctionStatus(bid.auction)
             const available = bid.auction.project.available !== false
             return (
-              <article className="listing-card" key={bid.id}>
-                <span className="mini-tag">{auctionStatusLabel[status]}</span>
+              <article className="listing-card project-card" key={bid.id}>
+                <span className="mini-tag"><Gavel size={16} />{auctionStatusLabel[status]}</span>
                 <h2>{bid.auction.project.title}</h2>
                 <p className="price-note">
                   Interest signal · {formatAmount(bid.amount)}
@@ -81,8 +82,8 @@ export default function MyBidsPage() {
                   {formatEnd(bid.auction.endsAt)}
                 </p>
                 {available ? (
-                  <Link href={`/projects/${bid.auction.project.id}`} className="link-arrow">
-                    View project →
+                  <Link href={`/projects/${bid.auction.project.id}`} className="link-arrow project-link">
+                    View project <ArrowUpRight />
                   </Link>
                 ) : (
                   <p className="muted-copy">This project is no longer publicly listed.</p>

@@ -7,16 +7,14 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { ChallengeCard } from '@/modules/rabia/components/challenge-card'
 import { listChallengeCategories, listChallenges } from '@/modules/rabia/services/challenges'
-import type { ChallengeSummary } from '@/modules/rabia/types'
 export default function ChallengesPage() {
   const [page, setPage] = useState(1)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
-  const { data, error, isLoading } = useSWR<{ data: ChallengeSummary[] }>(
-    ['challenges', query, category, page],
-    () => listChallenges({ q: query, category, page, limit: 12 }),
+  const { data, error, isLoading, mutate } = useSWR(['challenges', query, category, page], () =>
+    listChallenges({ q: query, category, page, limit: 12 }),
   )
-  const { data: categories } = useSWR('/categories/challenges', listChallengeCategories)
+  const { data: categories, error: categoryError } = useSWR('/categories/challenges', listChallengeCategories)
   return (
     <main className="subpage">
       <div className="shell">
@@ -35,11 +33,15 @@ export default function ChallengesPage() {
             Share a challenge
           </Link>
         </div>
-        <p className="section-intro">Explore local issues and add your perspective.</p>
+        <p className="section-intro">
+          Explore under-addressed problems, compare existing solutions and find research questions for your
+          final year project.
+        </p>
         <Filters>
           <label>
             Search discussions
             <input
+              maxLength={100}
               value={query}
               onChange={(event) => {
                 setPage(1)
@@ -66,10 +68,14 @@ export default function ChallengesPage() {
             </select>
           </label>
         </Filters>
+        {categoryError && <p role="alert">Categories could not be loaded.</p>}
         {isLoading && <Skeleton />}
         {error && (
           <p className="status-box" role="alert">
-            Discussions could not load. The API may not be connected yet.
+            Discussions could not load.{' '}
+            <button className="link-button" onClick={() => mutate()}>
+              Retry
+            </button>
           </p>
         )}
         {!isLoading && !error && data?.data.length === 0 && (
@@ -84,13 +90,12 @@ export default function ChallengesPage() {
           />
         )}
         <div className="challenge-grid">
-          {data?.data.map((challenge) => (
-            <ChallengeCard key={challenge.id} challenge={challenge} />
-          ))}
+          {!error &&
+            data?.data.map((challenge) => <ChallengeCard key={challenge.id} challenge={challenge} />)}
         </div>
         <Pager
           page={page}
-          more={data?.data.length === 12}
+          more={Boolean(data?.pagination.more)}
           change={(n) => {
             setPage(n)
             window.scrollTo(0, 0)

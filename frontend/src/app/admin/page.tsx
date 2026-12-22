@@ -1,7 +1,9 @@
 'use client'
 
+import { Count, WorkspaceArt } from '@/modules/fatima/components/dashboard-hero'
+import { noticeType } from '@/modules/fatima/components/notice-types'
 import { useDecision } from '@/components/decision'
-import { Users, Layers, MessagesSquare, Flag, Clock, ArrowUpRight, ShieldCheck, ChevronDown } from 'lucide-react'
+import { Users, Layers, MessagesSquare, Flag, Clock, ArrowUpRight, ChevronDown } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
@@ -130,6 +132,13 @@ export default function AdminPage() {
   const stats = useSWR('/admin/stats', (path) => apiRequest<{ data: Stats; recent: Record<string, Activity[]> }>(path), {
     shouldRetryOnError: false,
   })
+  const events = useSWR('/admin/activity', path => apiRequest<{data: {kind: string; total: number}[]}>(path), {
+    refreshInterval: 30000,
+  })
+  const ready = !!stats.data
+  useEffect(() => {
+    if (ready && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
+  }, [ready])
   const projects = useList<Project>('/admin/projects?status=' + status, !!stats.data)
   const reports = useList<Report>('/admin/reports?status=' + reportStatus, !!stats.data)
   const users = useList<User>('/users?limit=100' + filters, !!stats.data)
@@ -193,8 +202,6 @@ export default function AdminPage() {
   return (
     <main className="subpage">
       <div id="Overview">
-        <span className="section-kicker">Welcome, {session?.data.user.name}</span>
-        <h1 className="overview-title">Admin overview</h1>
         {saving && <p role="status">Saving changes…</p>}
         {[stats.error, projects.error, reports.error, challenges.error, users.error].some(Boolean) && (
           <p className="status-box" role="alert">
@@ -213,26 +220,27 @@ export default function AdminPage() {
         )}
         <section className="review-banner" aria-label="Review queue">
           <div className="review-heading">
-            <ShieldCheck aria-hidden="true" />
             <div>
-              <h2>{pending ? pending + (pending === 1 ? ' item needs review' : ' items need review') : "You're all caught up!"}</h2>
-              <p>{pending ? 'Choose a queue to start reviewing.' : 'No projects or reports are waiting for review.'}</p>
+              <span className="section-kicker">Admin overview</span>
+              <h1 className="overview-title">Welcome, {session?.data.user.name}.</h1>
+              <p>{pending ? pending + (pending === 1 ? ' item needs review' : ' items need review') : "You're all caught up!"}</p>
             </div>
+            <WorkspaceArt role="ADMIN" />
           </div>
           <div className="review-links">
             <a href="#Pending" onClick={() => setStatus('PENDING')}>
-              <Clock /><span>Pending approvals</span><strong>{totals.pendingProjects}</strong><ArrowUpRight />
+              <Clock /><span>Pending approvals</span><strong><Count value={totals.pendingProjects} /></strong><ArrowUpRight />
             </a>
             <a href="#Reports" onClick={() => setReportStatus('PENDING')}>
-              <Flag /><span>Pending reports</span><strong>{totals.openReports}</strong><ArrowUpRight />
+              <Flag /><span>Pending reports</span><strong><Count value={totals.openReports} /></strong><ArrowUpRight />
             </a>
           </div>
         </section>
         <section className="platform-summary" aria-label="Platform statistics">
           <div className="summary-line">
-            <a href="#Members"><Users /><strong>{totals.users}</strong>Users</a>
-            <a href="#Projects"><Layers /><strong>{totals.projects}</strong>Projects</a>
-            <a href="#Community"><MessagesSquare /><strong>{totals.challenges}</strong>Challenges</a>
+            <a href="#Members"><Users /><strong><Count value={totals.users} /></strong>Users</a>
+            <a href="#Projects"><Layers /><strong><Count value={totals.projects} /></strong>Projects</a>
+            <a href="#Community"><MessagesSquare /><strong><Count value={totals.challenges} /></strong>Challenges</a>
           </div>
           <details>
             <summary>View breakdown <ChevronDown size={18} /></summary>
@@ -246,6 +254,16 @@ export default function AdminPage() {
               ].map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
             </dl>
           </details>
+        </section>
+        <section className="activity-overview" id="Activity">
+          <div className="section-head"><h2>Platform activity</h2><small>Last 7 days</small></div>
+          {events.error ? <button className="link-button" onClick={() => events.mutate()}>Retry activity</button>
+            : !events.data ? <p role="status">Loading activity…</p>
+            : !events.data.data.length ? <p className="muted-copy">No notifications this week.</p>
+            : <dl>{events.data.data.map(({kind, total}) => {
+              const [Icon, label] = noticeType(kind)
+              return <div key={kind}><dt><Icon aria-hidden />{label}</dt><dd><Count value={total} /></dd></div>
+            })}</dl>}
         </section>
         <details className="recent-activity">
           <summary>Recent activity <ChevronDown size={18} /></summary>
@@ -300,8 +318,8 @@ export default function AdminPage() {
                 <span>
                   {challenge.category.name} · {challenge.author.name} · {challenge._count.comments} comments
                 </span>
+                <p>{challenge.body}</p>
               </div>
-              <p>{challenge.body}</p>
               {visibility('challenges', challenge)}
             </article>
           ))}
@@ -377,7 +395,7 @@ export default function AdminPage() {
             <select name="role" aria-label="Role">
               <option value="">All roles</option>
               {['STUDENT', 'BUYER', 'COMMUNITY_MEMBER', 'ADMIN'].map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>{s.replace('_', ' ').toLowerCase()}</option>
               ))}
             </select>
             <select name="status" aria-label="Account status">

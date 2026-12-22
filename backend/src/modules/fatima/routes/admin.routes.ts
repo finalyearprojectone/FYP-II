@@ -1,3 +1,5 @@
+import { lockThread, threadChanged, updateVisibility } from '../../rabia/services/challenges.service.js'
+import { notify } from '../services/notifications.service.js'
 import { Router } from 'express'
 import { z } from 'zod'
 import { prisma } from '../../../database/prisma.js'
@@ -11,6 +13,15 @@ function paging(value: unknown) {
 
 export const adminRoutes = Router()
 adminRoutes.use(requireAuth, requireRole('ADMIN'))
+
+// Count each event once, regardless of how many recipients received it.
+adminRoutes.get('/activity', asyncHandler(async (_req, res) => {
+  const data = await prisma.$queryRaw<{ kind: string; total: number }[]>`
+    SELECT split_part(id, ':', 1) AS kind, count(DISTINCT split_part(id, ':', 2))::int AS total
+    FROM "Notification" WHERE id LIKE '%:%:%' AND "createdAt" >= now() - interval '7 days'
+    GROUP BY 1 ORDER BY total DESC, kind`
+  res.json({ data })
+}))
 
 adminRoutes.get(
   '/stats',
@@ -73,13 +84,18 @@ adminRoutes.patch(
       .strict()
       .parse(req.body)
     const project = await prisma.$transaction(async tx => {
+      const [before] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM "Project" WHERE id = ${String(req.params.id)} FOR UPDATE`
       const updated = await tx.project.update({
         where: { id: String(req.params.id), status: { in: ['PENDING', 'APPROVED', 'REJECTED'] } },
         data: { status, rejectionReason: status === 'REJECTED' ? (rejectionReason ?? null) : null },
       })
-      await tx.notification.create({ data: {
-        userId: updated.ownerId, title: 'Project ' + status.toLowerCase() + ': ' + updated.title, href: '/my-projects',
-      } })
+      if (before.status !== status) {
+        await notify(tx, { kind: 'review', event: updated.id + updated.updatedAt.toISOString(), to: [updated.ownerId],
+          title: 'Project ' + status.toLowerCase() + ': ' + updated.title, href: '/projects/' + updated.id + '?mine=1' })
+        if (status === 'APPROVED' && await tx.user.count({ where: { id: updated.ownerId, isSuspended: false } }))
+          await notify(tx, { kind: 'project', event: updated.id, to: 'all', except: [updated.ownerId],
+            title: 'New marketplace project · ' + updated.title, href: '/projects/' + updated.id })
+      }
       return updated
     })
     return res.json({ data: project })
@@ -106,20 +122,47 @@ const moderation = z.object({ hidden: z.boolean() }).strict()
 adminRoutes.patch(
   '/challenges/:id/moderation',
   asyncHandler(async (req, res) => {
-    const data = await prisma.challenge.update({
-      where: { id: String(req.params.id) },
-      data: moderation.parse(req.body),
+    const id = String(req.params.id)
+    const { hidden } = moderation.parse(req.body)
+    const data = await prisma.$transaction(async tx => {
+      const changed = await tx.challenge.updateMany({ where: { id, hidden: !hidden }, data: { hidden } })
+      const item = await tx.challenge.findUniqueOrThrow({ where: { id } })
+      if (changed.count) {
+        const notice = { kind: 'moderation', event: 'challenge:' + id + item.updatedAt.toISOString() } as const
+        await notify(tx, { ...notice, to: [item.authorId],
+          title: 'Your discussion was ' + (hidden ? 'hidden by a moderator.' : 'restored.'),
+          href: hidden ? '/challenges' : '/challenges/' + item.id })
+        await notify(tx, { ...notice, to: 'admins', title: 'Discussion ' + (hidden ? 'hidden' : 'restored'),
+          href: '/admin#Community' })
+      }
+      return item
     })
+    threadChanged(data.id)
     res.json({ data })
   }),
 )
 adminRoutes.patch(
   '/comments/:id/moderation',
   asyncHandler(async (req, res) => {
-    const data = await prisma.comment.update({
-      where: { id: String(req.params.id) },
-      data: moderation.parse(req.body),
+    const id = String(req.params.id)
+    const { hidden } = moderation.parse(req.body)
+    const data = await prisma.$transaction(async tx => {
+      const target = await tx.comment.findUniqueOrThrow({ where: { id }, select: { challengeId: true } })
+      await lockThread(tx, target.challengeId)
+      const changed = await tx.comment.updateMany({ where: { id, hidden: !hidden }, data: { hidden } })
+      const item = await tx.comment.findUniqueOrThrow({ where: { id } })
+      if (changed.count) {
+        await updateVisibility(tx, id)
+        const notice = { kind: 'moderation', event: 'comment:' + id + item.updatedAt.toISOString() } as const
+        await notify(tx, { ...notice, to: [item.authorId],
+          title: 'Your comment was ' + (hidden ? 'hidden by a moderator.' : 'restored.'),
+          href: hidden ? '/challenges' : '/challenges/' + item.challengeId })
+        await notify(tx, { ...notice, to: 'admins', title: 'Comment ' + (hidden ? 'hidden' : 'restored'),
+          href: '/admin#Reports' })
+      }
+      return item
     })
+    threadChanged(data.challengeId)
     res.json({ data })
   }),
 )
@@ -165,9 +208,11 @@ adminRoutes.patch(
         where: { id: String(req.params.id), status: { in: ['OPEN', 'REVIEWED'] } },
         data: { status, reviewerId: req.user!.id, resolvedAt: status === 'REVIEWED' ? null : new Date() },
       })
-      await tx.notification.create({ data: {
-        userId: updated.authorId, title: 'Your report was ' + status.toLowerCase(), href: '/dashboard',
-      } })
+      const event = updated.id + ':' + status
+      await notify(tx, { kind: 'moderation', event, to: [updated.authorId],
+        title: 'Your report was ' + status.toLowerCase(), href: '/dashboard' })
+      await notify(tx, { kind: 'moderation', event, to: 'admins',
+        title: 'Report ' + status.toLowerCase(), href: '/admin#Reports' })
       return updated
     })
     res.json({ data })

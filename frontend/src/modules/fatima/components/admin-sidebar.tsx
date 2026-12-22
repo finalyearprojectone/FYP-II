@@ -1,13 +1,15 @@
 import { NotificationBell } from '@/modules/fatima/components/notification-bell'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, Users, Layers, MessagesSquare, Flag, UserRound, Clock, LogOut, Sun, Moon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { LayoutDashboard, Users, Layers, MessagesSquare, Flag, UserRound, Clock, LogOut, Sun, Moon, Activity } from 'lucide-react'
 import { Avatar, type AvatarUser } from '@/components/avatar'
 import { AccountRoleBadge } from './account-role-badge'
 import './admin-sidebar.css'
 
 const links = [
   ['Overview', 'Overview', LayoutDashboard],
+  ['Activity', 'Platform activity', Activity],
   ['Members', 'User management', Users],
   ['Projects', 'Project management', Layers],
   ['Pending', 'Pending approvals', Clock],
@@ -27,6 +29,13 @@ type Props = {
 
 export function AdminLayout({user, logout, notice, brand, dark, toggleTheme, children}: Props) {
   const path = usePathname()
+  const [section, setSection] = useState('Overview')
+  useEffect(() => {
+    const sync = () => setSection(location.hash.slice(1) || 'Overview')
+    sync()
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [path])
   return (
     <div className="admin-frame">
       <header className="topbar">
@@ -46,11 +55,12 @@ export function AdminLayout({user, logout, notice, brand, dark, toggleTheme, chi
         <nav className="admin-rail" aria-label="Dashboard sections">
           <span className="section-kicker">{user.name}</span>
           {links.map(([id,label,Icon]) => (
-            <a key={id} href={(path === '/admin' ? '' : '/admin') + '#' + id}>
+            <a key={id} href={(path === '/admin' ? '' : '/admin') + '#' + id}
+              aria-current={path === '/admin' && section === id ? 'location' : undefined}>
               <Icon size={18} />{label}
             </a>
           ))}
-          <Link href="/profile"><UserRound size={18} />My profile</Link>
+          <Link href="/profile" aria-current={path === '/profile' ? 'page' : undefined}><UserRound size={18} />My profile</Link>
           <button className="link-button" onClick={logout}><LogOut size={18} />Sign Out</button>
         </nav>
         <div className="admin-content">{children}</div>

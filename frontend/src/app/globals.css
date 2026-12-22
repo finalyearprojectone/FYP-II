@@ -348,3 +348,12 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.community-thread, .listing-card.discussion { overflow-wrap: anywhere; }
+.community-thread :is(.comment-card, .challenge-body) > p { white-space: pre-wrap; }
+.community-thread .comment-card > :is(form, p, .admin-actions) { grid-column: 1 / -1; }
+.community-thread :is(.person, .admin-actions, .challenge-actions), .discussion .challenge-meta { flex-wrap: wrap; }
+.community-thread .challenge-actions button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+}

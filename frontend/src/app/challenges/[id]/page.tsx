@@ -5,80 +5,88 @@ import { EmptyState } from '@/components/empty-state'
 import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { FormEvent, useState } from 'react'
-import useSWR from 'swr'
+import { FormEvent, useEffect, useState } from 'react'
+import useSWR, { useSWRConfig } from 'swr'
 import { apiRequest } from '@/lib/api'
 
-type Comment = {
-  id: string
-  body: string
-  parentId: string | null
-  author: { id: string; name: string }
-  createdAt: string
-}
-type Challenge = {
-  id: string
-  title: string
-  body: string
-  category: { name: string }
-  author: { id: string; name: string }
-  _count: { comments: number; votes: number }
-  comments: Comment[]
-}
+import { ChallengeFields } from '@/modules/rabia/components/challenge-fields'
+import { CommentThread } from '@/modules/rabia/components/comment-thread'
+import { isChallengeFeed } from '@/modules/rabia/services/challenges'
+import type { ChallengeSummary, ChallengeComment } from '@/modules/rabia/types'
+
+type Challenge = ChallengeSummary & { comments: ChallengeComment[] }
 export default function ChallengeDetailPage() {
   const ask = useDecision()
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
+  const { mutate: invalidate } = useSWRConfig()
+  const [busy, setBusy] = useState(false)
   const [comment, setComment] = useState('')
-  const [replyTo, setReplyTo] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [reportNotice, setReportNotice] = useState('')
   const [reportError, setReportError] = useState('')
   const [notice, setNotice] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
+  const path = '/challenges/' + encodeURIComponent(id)
   const { data, error, isLoading, mutate } = useSWR<{ data: Challenge }>(id ? `/challenge/${id}` : null, () =>
-    apiRequest<{ data: Challenge }>(`/challenges/${encodeURIComponent(id)}`),
+    apiRequest<{ data: Challenge }>(path), { refreshInterval: 30000 },
   )
-  const { data: voteData, mutate: mutateVote } = useSWR<{ data: { voted: boolean } }>(
-    id ? `/challenge-vote/${id}` : null,
-    () => apiRequest<{ data: { voted: boolean } }>(`/challenges/${encodeURIComponent(id)}/votes`),
+  const session = useSWR<{ data: { user: { id: string; role: string } } }>('session', null)
+  const user = session.error ? undefined : session.data?.data.user
+  const {
+    data: voteData,
+    error: voteError,
+    mutate: mutateVote,
+  } = useSWR(user ? ['challenge-vote', id, user.id] : null, () =>
+    apiRequest<{ data: { voted: boolean; commentIds: string[] } }>(path + '/votes'),
   )
-  const { data: session } = useSWR<{ data: { user: { id: string; role: string } } }>('session', () =>
-    apiRequest<{ data: { user: { id: string; role: string } } }>('/auth/session'),
-  )
-  const challenge = data?.data
-  const canManage = Boolean(
-    challenge &&
-    session?.data.user &&
-    (session.data.user.id === challenge.author.id || session.data.user.role === 'ADMIN'),
-  )
+  const challenge = error ? undefined : data?.data
+  useEffect(() => {
+    if (!id || !window.EventSource) return
+    const stream = new EventSource('/api/proxy' + path + '/stream')
+    stream.onopen = stream.onmessage = () => {
+      void mutate()
+      if (user) void mutateVote()
+    }
+    return () => stream.close()
+  }, [id, path, user, mutate, mutateVote])
+  async function refresh() {
+    await Promise.all([mutate(), invalidate(isChallengeFeed, undefined, { revalidate: true })])
+  }
+  const canManage = Boolean(challenge && user && (user.id === challenge.author.id || user.role === 'ADMIN'))
   async function addComment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setErrorMessage('')
     setNotice('')
+    setBusy(true)
     try {
-      await apiRequest(`/challenges/${encodeURIComponent(id)}/comments`, {
+      await apiRequest(path + '/comments', {
         method: 'POST',
-        body: JSON.stringify({ body: comment, ...(replyTo ? { parentId: replyTo } : {}) }),
+        body: JSON.stringify({ body: comment }),
       })
       setComment('')
-      setReplyTo(null)
-      setNotice(replyTo ? 'Your reply has been added.' : 'Your perspective has been added.')
-      await mutate()
+      setNotice('Your perspective has been added.')
+      await refresh()
     } catch (failure) {
       setErrorMessage(failure instanceof Error ? failure.message : 'Comment could not be added.')
+    } finally {
+      setBusy(false)
     }
   }
   async function toggleVote() {
     setErrorMessage('')
     setNotice('')
+    setBusy(true)
     try {
-      await apiRequest(`/challenges/${encodeURIComponent(id)}/votes`, {
+      await apiRequest(path + '/votes', {
         method: voteData?.data.voted ? 'DELETE' : 'PUT',
       })
-      await Promise.all([mutate(), mutateVote()])
+      await Promise.all([refresh(), mutateVote()])
+      setNotice(voteData?.data.voted ? 'Upvote removed.' : 'Upvote added.')
     } catch (failure) {
       setErrorMessage(failure instanceof Error ? failure.message : 'Vote could not be saved.')
+    } finally {
+      setBusy(false)
     }
   }
   async function saveDiscussion(event: FormEvent<HTMLFormElement>) {
@@ -86,16 +94,23 @@ export default function ChallengeDetailPage() {
     setErrorMessage('')
     setNotice('')
     const form = new FormData(event.currentTarget)
+    setBusy(true)
     try {
-      await apiRequest(`/challenges/${encodeURIComponent(id)}`, {
+      await apiRequest(path, {
         method: 'PATCH',
-        body: JSON.stringify({ title: form.get('title'), body: form.get('body') }),
+        body: JSON.stringify({
+          title: form.get('title'),
+          body: form.get('body'),
+          categoryId: form.get('categoryId'),
+        }),
       })
       setEditing(false)
       setNotice('Discussion updated.')
-      await mutate()
+      await refresh()
     } catch (failure) {
       setErrorMessage(failure instanceof Error ? failure.message : 'Discussion could not be updated.')
+    } finally {
+      setBusy(false)
     }
   }
   async function deleteDiscussion() {
@@ -106,11 +121,16 @@ export default function ChallengeDetailPage() {
       })) === null
     )
       return
+    setBusy(true)
     try {
-      await apiRequest(`/challenges/${encodeURIComponent(id)}`, { method: 'DELETE' })
-      router.push('/challenges')
+      await apiRequest(path, { method: 'DELETE' })
+      await invalidate(isChallengeFeed, undefined, { revalidate: true })
+      await mutate(undefined, { revalidate: false })
+      router.replace('/challenges')
     } catch (failure) {
       setErrorMessage(failure instanceof Error ? failure.message : 'Discussion could not be deleted.')
+    } finally {
+      setBusy(false)
     }
   }
   async function reportComment(commentId: string) {
@@ -139,6 +159,7 @@ export default function ChallengeDetailPage() {
     setReportNotice('')
     const target = event.currentTarget
     const form = new FormData(target)
+    setBusy(true)
     try {
       await apiRequest('/reports', {
         method: 'POST',
@@ -152,11 +173,13 @@ export default function ChallengeDetailPage() {
       setReportNotice('Thank you. Your report was sent to the moderation team.')
     } catch (failure) {
       setReportError(failure instanceof Error ? failure.message : 'The report could not be submitted.')
+    } finally {
+      setBusy(false)
     }
   }
   return (
     <main className="subpage">
-      <div className="shell">
+      <div className="shell community-thread">
         <Link href="/challenges" className="back-link">
           ← All discussions
         </Link>
@@ -167,7 +190,10 @@ export default function ChallengeDetailPage() {
         )}
         {error && (
           <p className="status-box" role="alert">
-            This discussion could not be loaded.
+            {error.message || 'This discussion could not be loaded.'}{' '}
+            <button className="link-button" onClick={() => mutate()}>
+              Retry
+            </button>
           </p>
         )}
         {challenge && (
@@ -176,79 +202,84 @@ export default function ChallengeDetailPage() {
             <h1>{challenge.title}</h1>
             <p className="muted-copy person">
               <Avatar user={challenge.author} />
-              Started by {challenge.author.name}
+              <span>Started by {challenge.author.name} ·{' '}
+                <time dateTime={challenge.createdAt}>{new Date(challenge.createdAt).toLocaleDateString()}</time>
+              </span>
             </p>
             {canManage && (
               <div className="admin-actions">
-                <button className="button button-secondary" onClick={() => setEditing((value) => !value)}>
+                <button
+                  className="button button-secondary"
+                  disabled={busy}
+                  onClick={() => setEditing((value) => !value)}
+                >
                   {editing ? 'Cancel edit' : 'Edit discussion'}
                 </button>
-                <button className="button button-secondary" onClick={deleteDiscussion}>
+                <button className="button button-secondary" disabled={busy} onClick={deleteDiscussion}>
                   Delete discussion
                 </button>
               </div>
             )}
-            {editing && (
+            {editing && canManage && (
               <form className="form-stack discussion-edit" onSubmit={saveDiscussion}>
-                <label>
-                  Discussion title
-                  <input name="title" defaultValue={challenge.title} minLength={8} maxLength={180} required />
-                </label>
-                <label>
-                  Challenge description
-                  <textarea
-                    name="body"
-                    className="form-control"
-                    defaultValue={challenge.body}
-                    minLength={20}
-                    maxLength={6000}
-                    required
-                  />
-                </label>
-                <button className="button button-primary">Save changes</button>
+                <ChallengeFields challenge={challenge} busy={busy} />
               </form>
             )}
             <article className="detail-main challenge-body">
               <p>{challenge.body}</p>
               <div className="challenge-actions">
-                <button
-                  className="button button-secondary"
-                  onClick={toggleVote}
-                  aria-pressed={Boolean(voteData?.data.voted)}
-                >
-                  {voteData?.data.voted ? 'Remove upvote' : 'Upvote'} · {challenge._count.votes}
-                </button>
-                <span className="muted-copy">{challenge._count.comments} perspectives</span>
+                {user ? (
+                  <button
+                    disabled={busy || !voteData || Boolean(voteError)}
+                    className="button button-secondary"
+                    onClick={toggleVote}
+                    aria-pressed={Boolean(voteData?.data.voted)}
+                  >
+                    {voteData?.data.voted ? 'Remove upvote' : 'Upvote'} · {challenge._count.votes}
+                  </button>
+                ) : (
+                  <Link className="link-button" href="/sign-in">
+                    Sign in to upvote · {challenge._count.votes}
+                  </Link>
+                )}
+                {voteError && (
+                  <button className="link-button" onClick={() => mutateVote()}>
+                    Retry loading vote
+                  </button>
+                )}
+                <span className="muted-copy">
+                  {challenge._count.comments} {challenge._count.comments === 1 ? 'perspective' : 'perspectives'}
+                </span>
               </div>
             </article>
             <section className="discussion-section">
-              <h2>{replyTo ? 'Reply to a perspective' : 'Share a perspective'}</h2>
-              <form className="form-stack" onSubmit={addComment}>
-                {replyTo && (
-                  <div className="reply-context">
-                    Replying to a perspective{' '}
-                    <button type="button" className="link-button" onClick={() => setReplyTo(null)}>
-                      Cancel reply
+              {user ? (
+                <>
+                  <h2>Share a perspective</h2>
+                  <form className="form-stack" onSubmit={addComment}>
+                    <label htmlFor="comment">
+                      Your comment
+                      <textarea
+                        id="comment"
+                        className="form-control"
+                        minLength={2}
+                        maxLength={3000}
+                        required
+                        value={comment}
+                        onChange={(event) => setComment(event.target.value)}
+                        placeholder="What causes this problem? Share a limitation, research question or idea to test."
+                      />
+                    </label>
+                    <button className="button button-primary" disabled={busy || !comment.trim()}>
+                      Post perspective
                     </button>
-                  </div>
-                )}
-                <label htmlFor="comment">
-                  {replyTo ? 'Your reply' : 'Your comment'}
-                  <textarea
-                    id="comment"
-                    className="form-control"
-                    minLength={2}
-                    maxLength={3000}
-                    required
-                    value={comment}
-                    onChange={(event) => setComment(event.target.value)}
-                    placeholder="Add a thoughtful perspective or possible solution…"
-                  />
-                </label>
-                <button className="button button-primary">
-                  {replyTo ? 'Post reply' : 'Post perspective'}
-                </button>
-              </form>
+                  </form>
+                </>
+              ) : (
+                <Link href="/sign-in" className="button button-primary">
+                  Sign in to participate
+                </Link>
+              )}
               {notice && (
                 <p className="status-box" role="status">
                   {notice}
@@ -260,22 +291,16 @@ export default function ChallengeDetailPage() {
                 </p>
               )}
               <div className="comment-list">
-                {challenge.comments.map((item) => (
-                  <article className={`comment-card${item.parentId ? ' comment-reply' : ''}`} key={item.id}>
-                    <strong className="person">
-                      <Avatar user={item.author} />
-                      {item.author.name}
-                    </strong>
-                    <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString()}</time>
-                    <p>{item.body}</p>
-                    <button className="link-button" onClick={() => setReplyTo(item.id)}>
-                      Reply
-                    </button>{' '}
-                    <button className="link-button" onClick={() => reportComment(item.id)}>
-                      Report
-                    </button>
-                  </article>
-                ))}
+                <CommentThread
+                  comments={challenge.comments}
+                  path={path}
+                  userId={user?.id}
+                  refresh={refresh}
+                  report={reportComment}
+                  key={path}
+                  likes={voteData?.data.commentIds}
+                  refreshLikes={async () => { await Promise.all([mutate(), mutateVote()]) }}
+                />
                 {!error && !isLoading && challenge.comments.length === 0 && (
                   <EmptyState
                     kind="community"
@@ -284,30 +309,34 @@ export default function ChallengeDetailPage() {
                   />
                 )}
               </div>
-              <details className="report-panel">
-                <summary>Report this discussion</summary>
-                <form className="form-stack" onSubmit={reportDiscussion}>
-                  <label>
-                    Reason
-                    <input name="reason" minLength={5} maxLength={200} required />
-                  </label>
-                  <label>
-                    Details
-                    <textarea name="details" className="form-control" maxLength={2000} />
-                  </label>
-                  <button className="button button-secondary">Send report</button>
-                </form>
-                {reportNotice && (
-                  <p className="status-box" role="status">
-                    {reportNotice}
-                  </p>
-                )}
-                {reportError && (
-                  <p className="form-error" role="alert">
-                    {reportError}
-                  </p>
-                )}
-              </details>
+              {user && (
+                <details className="report-panel">
+                  <summary>Report this discussion</summary>
+                  <form className="form-stack" onSubmit={reportDiscussion}>
+                    <label>
+                      Reason
+                      <input name="reason" minLength={5} maxLength={200} required />
+                    </label>
+                    <label>
+                      Details
+                      <textarea name="details" className="form-control" maxLength={2000} />
+                    </label>
+                    <button disabled={busy} className="button button-secondary">
+                      Send report
+                    </button>
+                  </form>
+                  {reportNotice && (
+                    <p className="status-box" role="status">
+                      {reportNotice}
+                    </p>
+                  )}
+                  {reportError && (
+                    <p className="form-error" role="alert">
+                      {reportError}
+                    </p>
+                  )}
+                </details>
+              )}
             </section>
           </>
         )}

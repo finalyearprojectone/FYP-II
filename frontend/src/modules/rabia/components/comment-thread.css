@@ -1,0 +1,75 @@
+.community-thread .comment-list {
+  --step: clamp(18px, 4vw, 36px);
+  grid-template-columns: minmax(0, 1fr);
+}
+.community-thread .comment-card {
+  min-width: 0;
+  position: relative;
+  scroll-margin-block: 100px;
+  background: var(--card);
+}
+.community-thread .comment-card > * { min-width: 0; }
+.community-thread .comment-card > p { font-size: 15px; color: var(--foreground); }
+.community-thread .comment-card:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.community-thread .comment-reply {
+  margin-left: var(--step);
+  border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.community-thread .comment-reply[data-depth="2"] { margin-left: calc(var(--step) * 2); }
+.community-thread .comment-reply[data-depth="3"] { margin-left: calc(var(--step) * 3); }
+.comment-reply::before {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: -13px;
+  width: calc(var(--step) * .6);
+  height: 40px;
+  border: solid var(--line);
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 12px;
+}
+.thread-mention, .thread-actions, .thread-toggle, .thread-editor {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.thread-mention { max-width: 100%; width: fit-content; }
+.thread-mention:hover { text-decoration: underline; }
+.thread-actions, .thread-editor { flex-wrap: wrap; }
+.thread-actions { gap: 2px 8px; color: var(--muted); }
+.thread-actions button, .thread-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background .16s, color .16s;
+}
+.comment-list .thread-toggle, .thread-actions button[aria-pressed="true"] { color: var(--accent); font-weight: 650; }
+.thread-actions button:is(:hover,[aria-pressed="true"]), .thread-toggle:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.thread-editor { gap: 12px; }
+.thread-editor label { flex: 1 0 100%; min-width: 0; }
+.thread-editor textarea.form-control { display: block; width: 100%; margin-top: 8px; min-height: 90px; resize: vertical; }
+@media (max-width: 600px) {
+  .community-thread .comment-list { --step: 14px; }
+  .community-thread .comment-reply[data-depth="3"] { margin-left: calc(var(--step) * 2); }
+  .community-thread .comment-card { padding: 12px; }
+  .thread-actions { gap: 0; justify-content: space-between; }
+  .thread-actions button { padding-inline: 3px; gap: 3px; }
+  .thread-actions button, .thread-toggle { min-height: 40px; }
+}
+

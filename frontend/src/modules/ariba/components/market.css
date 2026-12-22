@@ -78,9 +78,15 @@
 }
 .mp .listing-card .mp-actions {
   margin-top: auto;
-  padding-top: 16px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+.mp .mp-actions .mp-delete { margin-left: auto; }
+.mp .mp-actions :is(a,button) { min-height: 40px; }
+.mp .mp-actions .mini-tag { font-size: 11px; }
+.mp .mp-actions .mp-APPROVED { background: color-mix(in srgb,var(--teal) 10%,var(--card)); }
+.mp .mp-actions .mp-PENDING { background: color-mix(in srgb,var(--warm) 10%,var(--card)); }
+.mp .mp-actions .mp-REJECTED { background: color-mix(in srgb,var(--danger) 10%,var(--card)); }
 .mp .tag-row {
   flex-wrap: wrap;
   gap: 6px;
@@ -103,7 +109,20 @@
 .mp-fields h2 {
   font-size: 1.15rem;
   color: var(--accent);
-  margin-top: 18px;
+  margin: 0;
+}
+.mp-fields h2:not(:first-child) {
+  margin-top: 8px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 740px) {
+  .mp-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .mp-fields > * { grid-column: 1/-1; }
+  .mp-fields > label:has(input[name=title],select[name=categoryId],input[type=url],input[name=expectedPrice]) {
+    grid-column: auto;
+    align-self: end;
+  }
 }
 .mp-files {
   align-items: start;
@@ -169,8 +188,26 @@
 }
 .mp .detail-main .empty-state {
   margin: 18px 0;
-  padding: 18px;
+  padding: 20px;
+  grid-template-columns: auto minmax(0,1fr);
+  gap: 4px 18px;
+  justify-items: start;
+  text-align: left;
+  background: var(--background);
 }
+.mp .detail-main .friendly > div:first-child {
+  grid-row: span 2;
+  align-self: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 14px;
+  margin: 0;
+}
+.mp .detail-main .friendly > div:first-child svg:first-child { width: 26px; height: 26px; }
+.mp .detail-main .friendly > div:first-child svg:last-child { width: 17px; height: 17px; }
+.mp .detail-main .friendly h2 { margin: 0; font-size: 16px; }
+.mp .detail-main .friendly p { font-size: 14px; }
 .mp progress {
   width: 100%;
   accent-color: var(--accent);
@@ -182,6 +219,10 @@
   }
 }
 @media (max-width: 680px) {
+  .mp-stats { gap: 10px; }
+  .mp-stats > div { padding: 12px 14px; font-size: 14px; }
+  .mp-stats strong { font-size: 24px; line-height: 1.35; }
+  .mp .detail-main .empty-state { padding: 14px; gap: 6px 12px; }
   .mp .listing-grid,
   .mp .detail-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -245,6 +286,7 @@
 }
 .mp .mp-fields label.mp-check {
   display: flex;
+  flex-direction: row;
   align-items: flex-start;
 }
 @media (max-width: 900px) {

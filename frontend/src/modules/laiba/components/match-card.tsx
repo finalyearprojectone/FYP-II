@@ -20,7 +20,7 @@ export function MatchCard({ match }: { match: Recommendation }) {
   const wanted = new Set(evidence.technologies.map((t) => t.toLowerCase()))
   const budget = BUDGET_LABELS[evidence.budget.status]
   return (
-    <article className="listing-card match-card">
+    <article className="listing-card project-card match-card">
       <div className="cover">
         {project.coverUrl ? (
           <img src={project.coverUrl} alt={project.title} loading="lazy" referrerPolicy="no-referrer" />
@@ -72,7 +72,7 @@ export function MatchCard({ match }: { match: Recommendation }) {
           <p className="match-evidence">Listed features: {evidence.features.slice(0, 3).join('; ')}</p>
         )}
       </div>
-      <Link href={`/projects/${encodeURIComponent(project.id)}`} className="link-arrow">
+      <Link href={`/projects/${encodeURIComponent(project.id)}`} className="link-arrow project-link">
         View project <ArrowUpRight />
       </Link>
     </article>

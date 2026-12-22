@@ -1,3 +1,4 @@
+import { notify, auctionClosed } from '../../fatima/services/notifications.service.js'
 import { Router, type Request, type Response } from 'express'
 import { projectInput } from '../validators/projects.validator.js'
 import { createProjectSlug } from '../services/projects.service.js'
@@ -144,6 +145,8 @@ async function save(req: Request, res: Response) {
         fail(400, 'Keep up to 8 screenshots and 4 documents.')
       for (const file of files)
         await tx.projectDocument.create({ data: { ...file, projectId }, select: { id: true } })
+      await notify(tx, { kind: 'submission', event: saved.id + ':' + saved.updatedAt.toISOString(), to: 'admins',
+        title: (id ? 'Project resubmitted · ' : 'New project for review · ') + saved.title, href: '/admin#Pending' })
       return saved
     },
     { timeout: 30000 },
@@ -171,7 +174,17 @@ projectRoutes.delete(
   '/:id',
   ...student,
   asyncHandler(async (req, res) => {
-    await prisma.project.delete({ where: { id: String(req.params.id), ownerId: req.user!.id } })
+    await prisma.$transaction(async tx => {
+      const id = String(req.params.id)
+      const auction = await tx.auction.findUnique({ where: { projectId: id }, include: { project: true } })
+      if (auction && auction.status === 'ACTIVE' && auction.endsAt > new Date())
+        await auctionClosed(tx, auction.id, auction.project.title, auction.project.ownerId, 'removed')
+      const project = await tx.project.delete({ where: { id, ownerId: req.user!.id } })
+      await notify(tx, { kind: 'moderation', event: 'deleted:' + id, to: [project.ownerId],
+        title: 'Project deleted · ' + project.title, href: '/my-projects' })
+      await notify(tx, { kind: 'moderation', event: 'deleted:' + id, to: 'admins',
+        title: 'A project was removed', href: '/admin#Projects' })
+    })
     return res.status(204).send()
   }),
 )

@@ -2,11 +2,11 @@
 
 import { VoiceControls } from '@/modules/fatima/components/voice-controls'
 import './chat.css'
-import { MessagesSquare, Send } from 'lucide-react'
+import { MessagesSquare, Send, X } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
-import { FormEvent, Fragment, useRef, Suspense, useEffect, useState } from 'react'
+import { FormEvent, Fragment, useRef, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import useSWR, { useSWRConfig } from 'swr'
 import { apiRequest } from '@/lib/api'
@@ -20,6 +20,83 @@ type Conversation = {
 }
 type Message = { voice?: { messageId: string } | null; id: string; body: string; createdAt: string; senderId: string; sender: Member }
 type ConversationDetail = Omit<Conversation, 'messages'> & { messages: Message[] }
+
+// Mobile browsers can resize or pan the visual viewport without changing 100dvh.
+function useInboxViewport() {
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const style = document.body.style
+    function sync() {
+      if (!viewport || viewport.scale !== 1) return
+      style.setProperty('--inbox-height', viewport.height + 'px')
+      style.setProperty('--inbox-top', viewport.offsetTop + 'px')
+    }
+    sync()
+    viewport.addEventListener('resize', sync)
+    viewport.addEventListener('scroll', sync)
+    return () => {
+      viewport.removeEventListener('resize', sync)
+      viewport.removeEventListener('scroll', sync)
+      style.removeProperty('--inbox-height')
+      style.removeProperty('--inbox-top')
+    }
+  }, [])
+}
+
+function useHistoryScroll(key: string, messages?: Message[]) {
+  const history = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  const anchor = useRef<{ row: HTMLElement; offset: number } | null>(null)
+
+  function rememberPosition() {
+    const list = history.current
+    if (!list) return
+    follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 4
+    anchor.current = null
+    if (follow.current) return
+    const top = list.getBoundingClientRect().top
+    for (const row of list.querySelectorAll('article')) {
+      const rect = row.getBoundingClientRect()
+      if (rect.bottom > top) {
+        anchor.current = { row, offset: rect.top - top }
+        break
+      }
+    }
+  }
+
+  function jumpToLatest() {
+    follow.current = true
+    anchor.current = null
+    const list = history.current
+    if (list) list.scrollTop = list.scrollHeight
+  }
+
+  useLayoutEffect(() => {
+    jumpToLatest()
+  }, [key])
+
+  useLayoutEffect(() => {
+    const list = history.current
+    if (!list) return
+    function restore() {
+      if (!list) return
+      if (follow.current) {
+        list.scrollTop = list.scrollHeight
+      } else if (anchor.current?.row.isConnected) {
+        // Polling can remove the oldest row from a full page of messages.
+        const { row, offset } = anchor.current
+        list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - offset
+      }
+    }
+    restore()
+    const observer = new ResizeObserver(restore)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [key, messages])
+  return { history, rememberPosition, jumpToLatest }
+}
+
 export default function MessagesPage() {
   return (
     <Suspense fallback={<p>Loading messages...</p>}>
@@ -28,10 +105,11 @@ export default function MessagesPage() {
   )
 }
 function Inbox() {
+  useInboxViewport()
   const params = useSearchParams()
   const [voiceBusy, setVoiceBusy] = useState(false)
-  const history = useRef<HTMLDivElement>(null)
-  const follow = useRef(true)
+  const [showContacts, setShowContacts] = useState(false)
+  const contactsToggle = useRef<HTMLButtonElement>(null)
   const [page, setPage] = useState(1)
   const [sending, setSending] = useState(false)
   const router = useRouter()
@@ -53,7 +131,7 @@ function Inbox() {
     if (!selectedId && activeConversationId) setSelectedId(activeConversationId)
   }, [activeConversationId, selectedId])
   const path = '/conversations/' + encodeURIComponent(activeConversationId) + '?page=' + page
-  type Thread = { data: ConversationDetail; pagination: { hasMore: boolean } }
+  type Thread = { data: ConversationDetail; pagination: { page: number; hasMore: boolean } }
   const {
     data: thread,
     error: threadError,
@@ -61,32 +139,36 @@ function Inbox() {
     mutate: mutateThread,
   } = useSWR<Thread>(activeConversationId ? path : null, () => apiRequest<Thread>(path), {
     refreshInterval: page === 1 ? 10000 : 0,
+    keepPreviousData: true,
   })
   const { data: currentUser, error: identityError } = useSWR<{ data: { user: { id: string } } }>('/users/me', () =>
     apiRequest<{ data: { user: { id: string } } }>('/users/me'),
   )
-  const selected = threadError || inboxError ? undefined : thread?.data
+  const selected = currentUser && !identityError && !threadError && !inboxError && thread?.data.id === activeConversationId
+    ? thread.data : undefined
   const recipient = selected?.members.find((member) => member.id !== currentUser?.data.user.id)
-  const latest = selected?.messages.at(-1)
-  useEffect(() => {
-    const list = history.current
-    if (list && (follow.current || latest?.senderId === currentUser?.data.user.id))
-      list.scrollTop = list.scrollHeight
-  }, [latest?.id, currentUser?.data.user.id])
-  useEffect(() => {
-    follow.current = true
-    setVoiceBusy(false)
-  }, [activeConversationId, page])
+  const { history, rememberPosition, jumpToLatest } = useHistoryScroll(
+    activeConversationId + ':' + thread?.pagination.page, selected?.messages,
+  )
   async function refresh() {
-    follow.current = true
-    await Promise.all([mutateThread(), globalMutate('/conversations')])
+    jumpToLatest()
+    setPage(1)
+    await Promise.all([
+      page === 1 ? mutateThread() : globalMutate('/conversations/' + encodeURIComponent(activeConversationId) + '?page=1'),
+      globalMutate('/conversations'),
+    ])
   }
   function selectConversation(id: string) {
+    setShowContacts(false)
+    if (id === activeConversationId && page === 1) {
+      jumpToLatest()
+      return
+    }
     setPage(1)
-    setBody('')
+    if (id !== activeConversationId) setBody('')
     setErrorMessage('')
     setSelectedId(id)
-    router.replace('/messages')
+    router.replace('/messages', { scroll: false })
   }
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -108,13 +190,28 @@ function Inbox() {
     }
   }
   return (
-    <main className="subpage">
+    <main className="subpage inbox-page" onKeyDown={e => {
+      if (showContacts && e.key === 'Escape') {
+        setShowContacts(false)
+        contactsToggle.current?.focus()
+      }
+    }}>
       <div className="shell">
-        <Link href="/dashboard" className="back-link">
-          ← Dashboard
-        </Link>
-        <span className="section-kicker">Private, account-based messages</span>
-        <h1>Messages</h1>
+        <div className="inbox-heading">
+          <Link href="/dashboard" className="back-link">
+            ← Dashboard
+          </Link>
+          <div>
+            <span className="section-kicker">Private, account-based messages</span>
+            <h1>Messages</h1>
+          </div>
+          {!!inbox?.data.length && (
+            <button type="button" className="button button-secondary contacts-toggle" ref={contactsToggle}
+              aria-expanded={showContacts} aria-controls="contacts" onClick={() => setShowContacts(!showContacts)}>
+              {showContacts ? <X /> : <MessagesSquare />} Chats
+            </button>
+          )}
+        </div>
         {(inboxError || identityError) && (
           <p className="status-box" role="alert">
             Sign in to view your messages.
@@ -125,7 +222,7 @@ function Inbox() {
             Loading inbox…
           </p>
         )}
-        {currentUser && !identityError && !inboxError && !isLoading && !threadError && !loadingThread && inbox?.data.length === 0 && (
+        {currentUser && !identityError && !inboxError && !isLoading && !activeConversationId && inbox?.data.length === 0 && (
           <EmptyState
             kind="messages"
             title="No conversations yet"
@@ -135,8 +232,8 @@ function Inbox() {
           />
         )}
         {currentUser && !identityError && !inboxError && !isLoading && (!!inbox?.data.length || !!activeConversationId) && (
-          <div className="message-layout">
-            <aside className="conversation-list" aria-label="Conversations">
+          <div className="message-layout" data-contacts={showContacts}>
+            <aside id="contacts" className="conversation-list" aria-label="Conversations">
               {!inboxError &&
                 inbox?.data.map((conversation) => {
                   const person = conversation.members.find(
@@ -146,12 +243,13 @@ function Inbox() {
                     <button
                       disabled={sending || voiceBusy}
                       key={conversation.id}
+                      aria-current={activeConversationId === conversation.id ? 'true' : undefined}
                       className={`conversation-item${activeConversationId === conversation.id ? ' selected' : ''}`}
                       onClick={() => selectConversation(conversation.id)}
                     >
                       <strong className="person">
                         {person && <Avatar user={person} />}
-                        {person?.name ?? 'Foundry member'}
+                        <span title={person?.name}>{person?.name ?? 'Foundry member'}</span>
                       </strong>
                       <span>{conversation.project?.title}</span>
                       {conversation.messages[0] && (
@@ -163,36 +261,29 @@ function Inbox() {
                 })}
             </aside>
             <section className="message-thread" aria-label="Message thread">
-              {loadingThread && <p>Loading messages...</p>}
+              {loadingThread && !selected && <p role="status">Loading messages...</p>}
               {threadError && <p role="alert">Conversation unavailable.</p>}
               {selected ? (
                 <>
                   <div className="thread-head">
                     <h2 className="person">
                       {recipient && <Avatar user={recipient} />}
-                      {recipient?.name ?? 'Conversation'}
+                      <span className="thread-title">
+                        <span title={recipient?.name}>{recipient?.name ?? 'Conversation'}</span>
+                        {selected.project && <small title={selected.project.title}>{selected.project.title}</small>}
+                      </span>
                     </h2>
                     <button className="link-button" onClick={() => mutateThread()}>
                       Refresh
                     </button>
                   </div>
-                  <p>{selected.project?.title}</p>
-                  <div>
-                    {thread?.pagination.hasMore && (
+                  <div className="message-list" aria-live="polite" aria-busy={loadingThread}
+                    tabIndex={0} aria-label="Message history" ref={history} onScroll={rememberPosition}>
+                    {loadingThread ? <p role="status">Loading messages…</p> : thread?.pagination.hasMore && (
                       <button className="link-button" disabled={voiceBusy || sending} onClick={() => setPage(page + 1)}>
                         Older messages
                       </button>
                     )}
-                    {page > 1 && (
-                      <button className="link-button" disabled={voiceBusy || sending} onClick={() => setPage(page - 1)}>
-                        Newer messages
-                      </button>
-                    )}
-                  </div>
-                  <div className="message-list" aria-live="polite" ref={history} onScroll={e => {
-                    const el = e.currentTarget
-                    follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64
-                  }}>
                     {!selected.messages.length && (
                       <EmptyState kind="messages" title={page === 1 ? 'Say hello' : 'No earlier messages'}
                         description={page === 1 ? 'Send the first message to start your conversation.' : 'Return to newer messages.'} />
@@ -211,8 +302,12 @@ function Inbox() {
                         </article>
                       </Fragment>
                     })}
+                    {page > 1 && !loadingThread && (
+                      <button className="link-button" disabled={voiceBusy || sending} onClick={() => setPage(page - 1)}>
+                        Newer messages
+                      </button>
+                    )}
                   </div>
-                  {page === 1 && (
                     <form className="message-compose" data-voice={voiceBusy} onSubmit={sendMessage}>
                       <label className="sr-only" htmlFor="message-body">
                         Write a message
@@ -238,10 +333,9 @@ function Inbox() {
                       <VoiceControls key={selected.id} thread={selected.id} busy={setVoiceBusy} error={setErrorMessage}
                         disabled={sending} refresh={refresh} dictate={text => setBody(old => (old ? old + ' ' : '') + text)} />
                       <button type="submit" className="button button-primary" aria-label="Send text" disabled={voiceBusy || sending || !body.trim() || body.length > 5000}>
-                        <Send /> Send
+                        <Send /> <span>Send</span>
                       </button>
                     </form>
-                  )}
                   {body.length > 5000 && <p role="alert">Shorten the message to 5,000 characters.</p>}
                   {errorMessage && (
                     <p className="form-error" role="alert">

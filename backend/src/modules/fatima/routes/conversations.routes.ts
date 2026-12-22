@@ -1,3 +1,4 @@
+import { notify } from '../services/notifications.service.js'
 import multer from 'multer'
 import { Prisma } from '@prisma/client'
 import { Router } from 'express'
@@ -124,12 +125,11 @@ async function send(conversationId: string, senderId: string, body: string, pcm?
       data: { conversationId, senderId, body, voice: pcm ? { create: { pcm: new Uint8Array(pcm) } } : undefined },
       include: messageDetails,
     })
-    await tx.notification.createMany({
-      data: thread.members.filter(member => member.id !== senderId).map(member => ({
-        userId: member.id,
-        title: (pcm ? 'Voice message from ' : 'New message from ') + message.sender.name,
-        href: '/messages?thread=' + encodeURIComponent(conversationId),
-      })),
+    await notify(tx, {
+      kind: 'message', event: message.id,
+      to: thread.members.filter(member => member.id !== senderId).map(member => member.id),
+      title: (pcm ? 'Voice message from ' : 'New message from ') + message.sender.name,
+      href: '/messages?thread=' + encodeURIComponent(conversationId),
     })
     return message
   })

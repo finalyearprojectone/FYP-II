@@ -1,3 +1,4 @@
+import { notify } from './notifications.service.js'
 import { createHmac, randomInt, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { CodePurpose, UserRole } from '@prisma/client'
 import { prisma } from '../../../database/prisma.js'
@@ -102,7 +103,7 @@ export async function verify(flow: Flow, code: string) {
       return { error: row.attempts === 5 ? locked : invalid }
     if (row.purpose === 'SIGNUP') {
       if (!row.name || !row.role || row.role === 'ADMIN' || !row.passwordHash) throw failure(400, invalid)
-      await tx.user.create({
+      const registered = await tx.user.create({
         data: {
           email: row.email,
           verifiedAt: new Date(),
@@ -111,6 +112,8 @@ export async function verify(flow: Flow, code: string) {
           passwordHash: row.passwordHash,
         },
       })
+      await notify(tx, { kind: 'registration', event: registered.id, to: 'admins',
+        title: 'New registration · ' + registered.name, href: '/admin#Members' })
       await tx.emailChallenge.delete({ where })
       return { registered: true }
     }
@@ -138,6 +141,8 @@ export async function reset(token: unknown, password: string) {
       where: { id: row.userId, isSuspended: false },
       data: { verifiedAt: new Date(), passwordHash, sessionVersion: { increment: 1 } },
     })
+    await notify(tx, { kind: 'account', event: row.flowId, to: [row.userId],
+      title: 'Your password was reset. Previous sessions have ended.', href: '/profile' })
   })
 }
 export function purgeExpired() {

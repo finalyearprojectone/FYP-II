@@ -1,3 +1,4 @@
+import { DashboardMetrics, WorkspaceArt } from './dashboard-hero'
 import Link from 'next/link'
 import useSWR from 'swr'
 import { useState } from 'react'
@@ -110,10 +111,12 @@ function Student({user}: {user: AvatarUser}) {
           <div className="role-counts"><strong>{counts.reduce((a,b)=>a+b,0)} submitted</strong>
             {['Approved','Pending','Rejected'].map((label,i) => <span key={label}>{label} {counts[i]}</span>)}</div>
           <div className="feed-items">{rows.slice(0,3).map(row =>
-            <Link className="workspace-row" key={row.id} href={'/projects/'+row.id+'/edit'}>
-              <small data-status={row.status}>{row.status}</small><strong>{row.title}</strong>
-              {row.status === 'REJECTED' && row.rejectionReason}
-            </Link>)}</div>
+            <article className="workspace-row" key={row.id}>
+              <small data-status={row.status}>{row.status}</small>
+              <Link className="workspace-edit" href={'/projects/'+row.id+'/edit'} aria-label={'Edit '+row.title}>Edit</Link>
+              <Link className="project-link" href={'/projects/'+row.id+'?mine=1'}><strong>{row.title}</strong></Link>
+              {row.status === 'REJECTED' && row.rejectionReason && <span>{row.rejectionReason}</span>}
+            </article>)}</div>
         </>}
     </section>
     <div className="personal-feeds">
@@ -181,12 +184,16 @@ export function MemberDashboard({user}: {user: AvatarUser & {role:string}}) {
   return <main className="subpage member-home" data-workspace={user.role}>
     <div className="shell">
       <section className="member-hero">
-        <span className="section-kicker">{workspace.title}</span>
+        <div className="hero-intro">
+          <span className="section-kicker">{workspace.title}</span>
         <div className="person dashboard-greeting"><Avatar user={user} /><h1>Welcome, {user.name}.</h1></div>
+        </div>
+        <WorkspaceArt role={user.role} />
         <nav className="hero-ctas" aria-label="Quick actions">
           {workspace.links.slice(0,3).map(([url,label],i) =>
             <Link key={url} className={'button button-'+(i ? 'secondary' : 'primary')} href={url}>{label}<ArrowUpRight /></Link>)}
         </nav>
+        <DashboardMetrics role={user.role} id={user.id} />
       </section>
       {user.role === 'STUDENT' ? <Student user={user} /> : user.role === 'BUYER' ? <Buyer user={user} /> : <Organization user={user} />}
     </div>

@@ -70,17 +70,21 @@ pnpm --dir backend db:generate
 pnpm --dir backend db:deploy
 ```
 
-The API seeds built-in categories on startup. Migration `4_messaging` adds `VoiceClip` and `Notification`. Migration `5_ariba_marketplace` adds project features, video links, ownership confirmation timestamps and uploaded files. Include `ProjectDocument`, `VoiceClip`, `Notification` and `ProfilePhoto` in PostgreSQL backups.
+The API seeds built-in categories on startup. Migration `4_messaging` adds `VoiceClip` and `Notification`. Migration `5_ariba_marketplace` adds project features, video links, ownership confirmation timestamps and uploaded files. Migration `6_rabia_threads` adds comment likes and backfills visibility for replies beneath hidden comments. Include `ProjectDocument`, `VoiceClip`, `Notification`, `CommentVote` and `ProfilePhoto` in PostgreSQL backups.
 
 ### Project marketplace
 
 Browse approved listings at `/projects` by keyword, category, technology and expected price. Students manage their own submissions at `/my-projects`. Creating or editing a listing sends it for review. Supporting documents are private unless the owner enables sharing and the project is approved. See the [marketplace guide](backend/src/modules/ariba/README.md) for supported formats and upload limits.
 
+### Community discussions
+
+At `/challenges`, open a discussion to post a comment, like a response or reply at any depth. Select **View Replies** to expand a branch. Each @mention links to the parent comment. Authors can edit their own posts or delete a comment and its replies.
+
 ### Messages and notifications
 
 Press Enter to send a message or Shift+Enter for a new line. On HTTPS or localhost, allow microphone access to record and preview clips up to 60 seconds long. Dictation uses the browser's speech recognition service and may send audio to the browser vendor. Live text previews depend on browser support.
 
-The bell shows new messages, project decisions and report updates. Open an item to follow its link and mark it read, or select **Mark all as read**.
+The bell shows marketplace and discussion announcements, auction activity, messages, replies, project decisions and account or moderation updates. Open an item to mark it read and follow its link. You can also toggle its read status or select **Mark all as read**. The admin dashboard summarizes seven days of activity without showing private conversations.
 
 ### Start development
 
@@ -99,12 +103,14 @@ Ordinary registration requires email verification. To create a separate administ
 | `pnpm build:api` | Compile Express into backend/dist |
 | `pnpm build` | Build the Next.js application |
 | `pnpm --dir backend test` | Run the shared PostgreSQL integration suite |
+| `pnpm --dir backend exec tsx --test src/modules/fatima/tests/notifications.test.mjs` | Check notification recipients, access, links, duplicate prevention and activity totals |
+| `pnpm --dir backend run test:rabia` | Run the isolated Community & Discussions API tests. See [Rabia’s audit and testing instructions](docs/RABIA_FINAL_AUDIT.md) for the optional Chrome checks. |
 | `pnpm --dir backend exec tsx --test src/modules/ariba/tests/market.test.mjs` | Run the isolated marketplace API tests. See the [marketplace testing guide](backend/src/modules/ariba/tests/README.md) for the Chrome suite. |
 | `pnpm --dir backend start` and `pnpm start` | Start both compiled applications in separate terminals |
 
 Configure `TEST_DATABASE_URL` once and start the test server before running `pnpm --dir backend test`. The [testing guide](docs/FATIMA_TESTING_GUIDE.md) covers isolated migrations, the local SMTP receiver, browser automation and fictional demo accounts. See the [audit matrix](docs/FATIMA_FINAL_AUDIT.md) for verified workflows and manual checks.
 
-For deployment, configure HTTPS, set `NODE_ENV=production` on Express, configure the actual web origin and keep the API upstream private. Production session cookies require HTTPS.
+For deployment, configure HTTPS, set `NODE_ENV=production` on Express, configure the actual web origin and keep the API upstream private. Production session cookies require HTTPS. Allow streaming responses through the reverse proxy for `/api/proxy/notifications/stream` and `/api/proxy/challenges/:id/stream`. Live updates use server-sent events within each API process, with a 30-second refresh fallback.
 
 ## Reference
 

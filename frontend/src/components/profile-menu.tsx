@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { ChevronDown, UserRound, MessagesSquare, LogOut } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, UserRound, MessagesSquare, LogOut } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar, type AvatarUser } from './avatar'
 
@@ -53,7 +53,9 @@ export function ProfileMenu({ user, logout, shortcuts }: { shortcuts?: string[][
             <UserRound />
             Edit profile
           </Link>
-          {shortcuts?.slice(0,3).map(([url,label]) => <Link key={url} href={url}>{label}</Link>)}
+          {shortcuts?.slice(0, 3).map(([url, label]) => (
+            <Link key={url} href={url}><ArrowUpRight />{label}</Link>
+          ))}
           <Link href="/messages">
             <MessagesSquare />
             Messages
