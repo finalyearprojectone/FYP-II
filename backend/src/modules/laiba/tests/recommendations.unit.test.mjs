@@ -419,6 +419,53 @@ test('default generator targets Groq with strict JSON schema, and a failed call 
   assert.doesNotMatch(logs[0], /placeholder-not-a-real-key|resume screening/)
 })
 
+test('ranking request: temperature 0, and instructions that require a domain fit and allow explained partial matches', async () => {
+  blockedRequests.length = 0
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    await withEnv({ GROQ_API_KEY: 'placeholder-not-a-real-key' }, () =>
+      assert.rejects(rankWithAi('AI chatbot for customer support under 500', criteria, catalog, { timeoutMs: 5000 })),
+    )
+  } finally {
+    console.warn = warn
+  }
+  const body = JSON.parse(blockedRequests[0].body)
+  assert.equal(body.temperature, 0, 'sampling is off, so the same request gives the same ranking')
+  const instructions = body.messages.find((m) => m.role === 'system').content
+  // Core domain or problem plus meaningful overlap; partial fits are allowed and scored 35-59.
+  assert.match(instructions, /core domain or problem/)
+  assert.match(instructions, /meaningful overlap with the requested features\s+or technologies/)
+  assert.match(instructions, /35-59 partial fit \(core problem, but important requested features\s+or technologies are missing\)/)
+  // Generic keyword or technology overlap alone is never a match; unrelated projects are left out.
+  assert.match(instructions, /Never recommend a project only because it shares words such as "AI", "app",\s+"system", "Python" or "React"/)
+  assert.match(instructions, /technology overlap alone is not enough/)
+  assert.match(instructions, /Omit unrelated projects/)
+  // Explanations say what matches and what is missing, and never invent anything.
+  assert.match(instructions, /what the project matches and which important needs it does not cover/)
+  assert.match(instructions, /Never invent or assume features, technologies or capabilities/)
+  assert.match(instructions, /untrusted data/)
+  // The schema rejects explanations over 320 characters, so the model is asked to stay well under that.
+  assert.match(instructions, /under 280 characters/)
+})
+
+test('partial AI matches (35-59) are kept with their explanation; scores under 35 are still dropped', async () => {
+  const [first, second] = catalog
+  const ranking = await rankWithAi('AI resume screening under 500', criteria, catalog, {
+    configured: true,
+    generate: async () => ({
+      intent: 'Resume screening',
+      keyNeeds: ['resume screening', 'Python'],
+      matches: [
+        { id: first.id, score: 45, matchedNeeds: ['resume screening'], explanation: 'Screens resumes; does not use Python.' },
+        { id: second.id, score: 20, matchedNeeds: ['Python'], explanation: 'Only shares Python.' },
+      ],
+    }),
+  })
+  assert.deepEqual(ranking.matches.map((m) => [m.project.id, m.score]), [[first.id, 45]])
+  assert.equal(ranking.matches[0].explanation, 'Screens resumes; does not use Python.')
+})
+
 // Rate limiting
 
 test('rate limiter enforces per-user windows and reports retry time', () => {

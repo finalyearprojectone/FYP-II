@@ -26,6 +26,27 @@ export const formatAmount = (cents: number) => (cents / 100).toFixed(2)
 // Auctions are public only while the project is approved and its owner is not suspended.
 export const publicProject = { status: 'APPROVED', owner: { isSuspended: false } } as const
 
+// Live auctions shown publicly: not ended, UPCOMING or ACTIVE, approved project, owner not suspended.
+// Shared by GET /api/auctions and the assistant's listActiveAuctions tool. `take` is optional (the route lists all).
+export function findLiveAuctions(take?: number) {
+  return prisma.auction.findMany({
+    where: { project: publicProject, status: { in: ['UPCOMING', 'ACTIVE'] }, endsAt: { gt: new Date() } },
+    select: {
+      id: true,
+      projectId: true,
+      startingBid: true,
+      endsAt: true,
+      status: true,
+      createdAt: true,
+      project: { select: { id: true, title: true, owner: { select: { id: true, name: true, imageUrl: true } } } },
+      bids: { orderBy: [{ amount: 'desc' }, { createdAt: 'asc' }], take: 1, select: { amount: true } },
+      _count: { select: { bids: true } },
+    },
+    orderBy: { endsAt: 'asc' },
+    ...(take === undefined ? {} : { take }),
+  })
+}
+
 // Serialises every write to one auction. Callers must run inside a transaction.
 async function lockAuction(tx: Prisma.TransactionClient, auctionId: string) {
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Auction" WHERE id = ${auctionId} FOR UPDATE`

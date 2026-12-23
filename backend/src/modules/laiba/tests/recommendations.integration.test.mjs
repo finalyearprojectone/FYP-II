@@ -266,4 +266,52 @@ test('Laiba recommendation endpoint with PostgreSQL', async (t) => {
     assert.equal(prompts[0].projects.length, 80)
     assert.equal(prompts[0].projects[0].id, old.id, 'keyword pre-ranking puts the relevant project first')
   })
+  await t.test('reported case: an eligible support chatbot within budget reaches ranking; ineligible and over-budget ones never do', async () => {
+    // The dev-database miss was a chatbot whose owner is suspended: hidden everywhere on purpose. These fixtures check
+    // both sides: an eligible listing within budget is a candidate, the suspended-owner and over-budget ones are not.
+    const created = await Promise.all([
+      listing('AI Customer Support Chatbot by a suspended owner', {
+        ownerId: suspended.id, summary: 'AI chatbot for customer support.', techStack: ['Python', 'React'], expectedPrice: 350,
+      }),
+      listing('Premium AI customer support chatbot', {
+        summary: 'AI chatbot for customer support.', techStack: ['Python', 'React'], expectedPrice: 900,
+      }),
+    ])
+    const [suspendedChatbot, premium] = created
+    try {
+      const query = 'AI chatbot for customer support built with Python and React, budget under 500'
+      prompts = []
+      generate = async () => ({
+        intent: 'A customer support chatbot',
+        keyNeeds: ['customer support', 'AI chatbot', 'Python', 'React'],
+        matches: [
+          { id: chatbot.id, score: 92, matchedNeeds: ['customer support', 'AI chatbot', 'Python', 'React'], explanation: 'Answers customer questions with AI; built with Python and React; 250 is within budget.' },
+          { id: premium.id, score: 95, matchedNeeds: ['customer support'], explanation: 'Not a candidate: over budget.' },
+          { id: suspendedChatbot.id, score: 99, matchedNeeds: ['customer support'], explanation: 'Not a candidate: owner suspended.' },
+        ],
+      })
+      const { status, body } = await ask(query, { url: aiBase })
+      assert.equal(status, 200)
+      assert.equal(prompts[0].budgetMax, 500)
+      const sent = prompts[0].projects.map((p) => p.id)
+      assert.ok(sent.includes(chatbot.id), 'the eligible chatbot within budget is a candidate')
+      assert.ok(!sent.includes(suspendedChatbot.id), 'a suspended owner\'s listing never reaches ranking')
+      assert.ok(!sent.includes(premium.id), 'a listing above budget + 15% never reaches ranking')
+      assert.deepEqual(body.data.map((m) => m.project.id), [chatbot.id], 'AI picks outside the candidates are dropped')
+      assert.equal(body.data[0].evidence.budget.status, 'within')
+
+      // Without AI, keyword matching finds the same project first.
+      const keyword = await ask(query)
+      assert.equal(keyword.body.method, 'keyword-fallback')
+      assert.equal(keyword.body.data[0].project.id, chatbot.id)
+      assert.ok(!keyword.body.data.some((m) => m.project.id === suspendedChatbot.id || m.project.id === premium.id))
+
+      // Genuinely over budget (250 > 100 + 15%) and unrelated requests do not produce false matches.
+      const cheap = await ask('AI chatbot for customer support under 100')
+      assert.ok(!cheap.body.data.some((m) => m.project.id === chatbot.id))
+      assert.deepEqual((await ask('blockchain voting system for national elections')).body.data, [])
+    } finally {
+      await prisma.project.deleteMany({ where: { id: { in: created.map((p) => p.id) } } })
+    }
+  })
 })
