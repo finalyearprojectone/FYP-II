@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useEffect, useRef } from 'react'
 import useSWR from 'swr'
-import { Menu, Moon, Sun, X, ArrowUpRight, Sparkles, LogOut } from 'lucide-react'
+import { Menu, Moon, Sun, X, ArrowUpRight, LogOut, Bot } from 'lucide-react'
 import { useTheme } from './theme-provider'
 
 export function Brand({ signedIn = false, admin = false }: { signedIn?: boolean; admin?: boolean }) {
@@ -68,7 +68,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
   const links = [
     ['/projects', 'Projects'],
     ['/challenges', 'Challenges'],
-    ['/recommendations', 'AI matches'],
+    ['/assistant', 'AI Assistant'],
     user?.role === 'COMMUNITY_MEMBER' ? ['/challenges/new', 'Post challenge'] : ['/auctions', 'Auctions'],
     user ? ['/messages', 'Messages'] : ['/#how', 'How it works'],
   ]
@@ -107,7 +107,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
       aria-current={active?.[0] === href ? 'page' : undefined}
       onClick={() => setOpen(false)}
     >
-      {href === '/recommendations' && <Sparkles size={16} />}
+      {href === '/assistant' && <Bot size={16} />}
       {label}
     </Link>
   ))

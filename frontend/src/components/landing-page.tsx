@@ -25,7 +25,7 @@ const questions = [
   ['What’s the difference between a challenge and a project?',
     'A challenge describes a real problem people can discuss. A project showcases a solution a student has built. You can start with a challenge even if you don’t have a solution yet.'],
   ['How can I find a final year project idea?',
-    'Browse Challenges to see what people need. Read the discussion, ask about constraints, then use AI matches to explore related projects and see what you could approach differently.'],
+    'Browse Challenges to see what people need. Read the discussion, ask about constraints, then ask the AI Assistant to explore related projects and see what you could approach differently.'],
   ['How do I share my project?',
     'Sign in with your student account and choose Share a project. Add your description and supporting materials, then submit the listing for review. Approved listings appear in the marketplace.'],
   ['Can I talk to a project creator?',
@@ -157,10 +157,10 @@ export function LandingPage() {
           <Sparkles />
           <div>
             <h2>Find projects that fit your idea</h2>
-            <p>Describe a challenge and see why each suggested project could help.</p>
+            <p>Describe your idea to the AI Assistant and see why each suggested project could help.</p>
           </div>
-          <Link className="button button-secondary" href="/recommendations">
-            Try AI matches <ArrowRight />
+          <Link className="button button-secondary" href="/assistant">
+            Try the AI Assistant <ArrowRight />
           </Link>
         </section>
         <section className="section shell" id="faq" aria-labelledby="faq-title">

@@ -31,7 +31,19 @@ export function createRateLimiter(windows: Window[], now: () => number = Date.no
   }
 }
 
+// Each assistant message can trigger several model calls (tool steps plus an AI-ranked search), so it has its own budget.
+export const assistantLimiter = createRateLimiter([
+  { limit: 8, windowMs: 60_000 },
+  { limit: 80, windowMs: 3_600_000 },
+])
+
 export const recommendationLimiter = createRateLimiter([
   { limit: 6, windowMs: 60_000 },
   { limit: 40, windowMs: 3_600_000 },
+])
+
+// Voice input: each request is one transcription call of up to a minute of audio.
+export const transcriptionLimiter = createRateLimiter([
+  { limit: 6, windowMs: 60_000 },
+  { limit: 60, windowMs: 3_600_000 },
 ])

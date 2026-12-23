@@ -1,1 +1,1 @@
-export type { Auction, AuctionStatus, Bid } from '@prisma/client'
+export type { Auction, AuctionStatus, Bid, AssistantConversation, AssistantMessage, AssistantRole } from '@prisma/client'
