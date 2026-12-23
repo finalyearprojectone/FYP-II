@@ -90,6 +90,8 @@ The bell shows marketplace and discussion announcements, auction activity, messa
 
 Start PostgreSQL before the API. On Windows, Foundry can restart a matching [existing local development cluster](docs/FATIMA_BACKEND.md#windows-development-startup) when Prisma cannot reach it. A fresh clone needs its own PostgreSQL server. If your local database lives under `node_modules`, back it up outside the dependency tree before reinstalling dependencies.
 
+After every pull, stop the API, run `pnpm install`, then start it again with `pnpm dev:api`. This regenerates Prisma Client but never changes the database schema. Check for new migrations with `pnpm --dir backend exec prisma migrate status` and review them before running `db:deploy`. Before running tests or builds without starting the API, run `pnpm --dir backend db:generate`.
+
 Run `pnpm dev:api` in one terminal and `pnpm dev` in another, both from the root. Visit [Foundry](http://localhost:3000) and check [API health](http://localhost:4000/api/health). With the default local origin, the development API also accepts port 3001 if Next.js switches ports. In production, set `WEB_ORIGIN` to the exact frontend origin.
 
 Ordinary registration requires email verification. To create a separate administrator, follow the [administrator guide](docs/ADMIN_SETUP_GUIDE.md) and run `pnpm --dir backend admin:create`. The shared `/sign-in` page sends administrators to `/admin` and members to `/dashboard`. The session selects a student project studio, buyer search and bidding view, or organization discussion hub (`COMMUNITY_MEMBER`). Dashboard shortcuts leave existing publishing and bidding permissions unchanged.
