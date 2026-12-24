@@ -6,7 +6,7 @@
     "test:rabia": "tsx --test src/modules/rabia/tests/integration.test.mjs",
     "predev": "prisma generate",
     "dev": "tsx watch src/app.ts --local-db",
-    "build": "tsc -p tsconfig.json",
+    "build": "prisma generate --schema=prisma/schema.prisma && tsc -p tsconfig.json",
     "start": "node dist/app.js",
     "db:generate": "prisma generate",
     "db:deploy": "prisma migrate deploy",
