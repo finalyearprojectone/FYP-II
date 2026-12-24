@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { prisma } from './prisma.js'
 
 const reasons: Record<string, string> = {
@@ -40,7 +41,7 @@ function startLocalDatabase() {
       ![undefined, 'development'].includes(process.env.NODE_ENV)) return false
   const url = new URL(process.env.DATABASE_URL!)
   if (url.hostname !== '127.0.0.1' || !url.port) return false
-  const root = resolve(__dirname, '../../../node_modules/fatima-tools')
+  const root = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../node_modules/fatima-tools')
   const data = join(root, 'data')
   const options = join(data, 'postmaster.opts')
   const ctl = join(root, 'node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe')

@@ -1,6 +1,7 @@
 {
   "name": "@foundry/backend",
   "private": true,
+  "type": "module",
   "scripts": {
     "test": "tsx --test --test-concurrency=1 src/modules/fatima/tests/*.test.mjs",
     "test:rabia": "tsx --test src/modules/rabia/tests/integration.test.mjs",

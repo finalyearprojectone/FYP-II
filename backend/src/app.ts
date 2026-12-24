@@ -18,8 +18,10 @@ import { categoryRoutes } from './modules/shared/routes/categories.routes.js'
 import { seedCategories } from './database/seed-categories.js'
 import { connectDatabase, startupFailure } from './database/startup.js'
 import { once } from 'node:events'
+import { pathToFileURL } from 'node:url'
 
 export const app = express()
+export default app
 const origin = new URL(process.env.WEB_ORIGIN ?? 'http://localhost:3000')
 const webOrigins = new Set([origin.origin])
 // Next can use port 3001 when the default development port is busy.
@@ -153,7 +155,7 @@ async function start() {
   ).unref()
 }
 
-if (require.main === module)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   start().catch((error) => {
     console.error(startupFailure(stage, error))
     process.exit(1)
