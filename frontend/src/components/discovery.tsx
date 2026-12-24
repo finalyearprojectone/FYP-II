@@ -78,16 +78,7 @@ export function EmptyResults({
     />
   )
 }
-export function Skeleton() {
-  return (
-    <div className="listing-grid" role="status">
-      <span className="sr-only">Loading results</span>
-      {[1, 2, 3].map((i) => (
-        <div key={i} className="skeleton" />
-      ))}
-    </div>
-  )
-}
+export { Cards as Skeleton } from './loading'
 export function Pager({ page, more, change }: { page: number; more: boolean; change: (n: number) => void }) {
   if (!more && page === 1) return null
   return (

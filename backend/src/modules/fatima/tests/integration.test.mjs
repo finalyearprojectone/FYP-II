@@ -81,6 +81,7 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     assert.doesNotMatch(JSON.stringify(payload), /passwordHash|foundry_session|"password":/)
     return {
       data: payload.data,
+      pagination: payload.pagination,
       cookie: response.headers.get('set-cookie')?.split(';')[0],
       headers: response.headers,
     }
@@ -118,6 +119,9 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     const login = await call('auth/login', null, 'POST', { email: buyer.email, password })
     assert.equal((await call('auth/session', login)).data.user.id, buyer.id)
     assert.equal((await call('auth/logout', login, 'POST')).cookie, 'foundry_session=')
+    await call('auth/session', login, 'GET', undefined, 401)
+    await call('auth/logout', login, 'POST')
+    await call('auth/session', buyer)
     assert.equal(
       (
         await fetch(base + '/api/auth/logout', {
@@ -154,6 +158,8 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
   await t.test('profile field restrictions and administrative access', async () => {
     assert.ok((await call('users/me', buyer)).data.user.createdAt)
     await call('users/me', buyer, 'PATCH', { bio: 'Hello', name: 'Buyer One' })
+    for (const body of [{}, { name: '  ' }, { name: 'Line\nBreak' }, { bio: 'x'.repeat(501) }])
+      await call('users/me', buyer, 'PATCH', body, 400)
     for (const body of [{ id: owner.id }, { role: 'ADMIN' }, { isSuspended: false }])
       await call('users/me', buyer, 'PATCH', body, 400)
     const profile = (await call('users/' + buyer.id + '/public')).data.user
@@ -250,7 +256,9 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     const mine = (await call('projects/mine', owner)).data
     assert.equal(mine.find((item) => item.id === other.id).rejectionReason, 'Missing documentation')
     assert.equal((await call('projects', null)).data.length, 0)
-    await call(path, admin, 'PATCH', { status: 'APPROVED' })
+    const pending = (await call('admin/projects?status=PENDING', admin)).data[0]
+    await call(path, admin, 'PATCH', { status: 'APPROVED', expectedUpdatedAt: pending.updatedAt })
+    await call(path, admin, 'PATCH', { status: 'REJECTED', expectedUpdatedAt: pending.updatedAt }, 409)
     assert.equal((await call('projects', null)).data.length, 1)
   })
   await t.test('project ownership, private threads, history and sender integrity', async () => {
@@ -311,12 +319,69 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     assert.equal(wav.headers.get('content-type'), 'audio/wav')
     assert.equal((await wav.arrayBuffer()).byteLength, 32044)
   })
+  await t.test('direct API enforces roles for every admin resource and write', async () => {
+    const routes = [
+      ['GET', 'users'], ['GET', 'admin/stats'], ['GET', 'admin/activity'],
+      ['GET', 'admin/projects'], ['GET', 'admin/reports'], ['GET', 'admin/challenges'],
+      ['PATCH', 'users/' + owner.id + '/suspension', { suspended: true }],
+      ['PATCH', 'admin/projects/' + project.id + '/status', { status: 'REJECTED' }],
+      ['PATCH', 'admin/reports/absent/status', { status: 'DISMISSED' }],
+      ['PATCH', 'admin/challenges/absent/moderation', { hidden: true }],
+      ['PATCH', 'admin/comments/absent/moderation', { hidden: true }],
+    ]
+    for (const [method, path, body] of routes) {
+      for (const who of [null, buyer, owner]) {
+        const response = await fetch(base + '/api/' + path, {
+          method, headers: { cookie: who?.cookie ?? '', origin, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        assert.equal(response.status, who ? 403 : 401, method + ' ' + path)
+        assert.equal((await response.json()).data, undefined)
+      }
+    }
+    assert.equal((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).status, 'APPROVED')
+    assert.equal((await call('users/' + owner.id, admin)).data.user.isSuspended, false)
+    assert.equal((await call('admin/projects', admin)).pagination.hasMore, false)
+    const secondPage = await call('users?limit=2&page=2', admin)
+    assert.equal(secondPage.data.length, 1)
+    assert.equal(secondPage.pagination.total, 3)
+  })
+  await t.test('concurrent sends, history cursors and inbox privacy', async () => {
+    const path = 'conversations/' + thread.id
+    const prior = (await call(path, buyer)).data.messages
+    for (const query of ['?limit=0', '?limit=101', '?page=0', '?before='])
+      await call(path + query, owner, 'GET', undefined, 400)
+    await call(path + '?before=missing', owner, 'GET', undefined, 404)
+    await call(path, null, 'GET', undefined, 401)
+    await call(path + '/messages', buyer, 'POST', { body: 'invalid\0text' }, 400)
+    await call('conversations/start', buyer, 'POST', {recipientId: buyer.id}, 400)
+    assert.equal((await call('conversations', admin)).data.length, 0)
+    const sent = await Promise.all([buyer, owner, buyer, owner].map((who, i) =>
+      call(path + '/messages', who, 'POST', {body: 'Concurrent ' + i}, 201)))
+    const page = await call(path + '?limit=4', buyer)
+    const rows = page.data.messages
+    assert.equal(page.pagination.hasMore, true)
+    assert.deepEqual(rows.map(r => r.id).sort(), sent.map(r => r.data.id).sort())
+    assert.ok(rows.every((r, i) => !i || r.createdAt > rows[i-1].createdAt))
+    await call(path + '/messages', owner, 'POST', {body: 'Incoming'}, 201)
+    const older = await call(path + '?page=2&limit=4&before=' + rows[0].id, owner)
+    assert.deepEqual(older.data.messages.map(m => m.id), prior.map(m => m.id))
+    assert.equal(older.pagination.hasMore, false)
+    assert.equal((await call('conversations', buyer)).data[0].messages[0].body, 'Incoming')
+    const direct = await call('conversations/start', buyer, 'POST', { recipientId: owner.id }, 201)
+    await call('conversations/' + direct.data.id + '?before=' + rows[0].id, buyer, 'GET', undefined, 404)
+  })
+
   await t.test('suspension blocks existing sessions and login', async () => {
     const path = 'users/' + buyer.id + '/suspension'
+    await call(path, admin, 'PATCH', { suspended: true, role: 'ADMIN' }, 400)
     await call(path, admin, 'PATCH', { suspended: true })
+    await call('users/' + buyer.id + '/public', null, 'GET', undefined, 404)
     await call('conversations/' + thread.id + '/messages', buyer, 'POST', { body: 'Hello' }, 401)
     await call('auth/login', null, 'POST', { email: buyer.email, password }, 401)
     await call(path, admin, 'PATCH', { suspended: false })
+    await call('auth/session', buyer, 'GET', undefined, 401)
+    buyer.cookie = (await call('auth/login', null, 'POST', { email: buyer.email, password })).cookie
     await call('auth/session', buyer)
   })
   await t.test('reports, review, statistics and reversible moderation', async () => {
@@ -343,10 +408,15 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
       await call(path, buyer, 'GET', undefined, 403)
       assert.ok((await call('admin/reports?status=OPEN', admin)).data.some((row) => row.id === data.id))
       assert.equal((await call(path, admin)).data.reason, reason)
+      const review = await call(path + '/status', admin, 'PATCH', { status: 'REVIEWED' })
+      assert.equal(review.data.resolvedAt, null)
+      assert.equal(review.data.reviewerId, admin.id)
+      assert.ok((await call('admin/reports?status=PENDING', admin)).data.some(r => r.id === data.id))
       const reviewed = await call(path + '/status', admin, 'PATCH', {
         status: target.projectId ? 'DISMISSED' : 'RESOLVED',
       })
       assert.ok(reviewed.data.resolvedAt)
+      await call(path + '/status', admin, 'PATCH', {status:'REVIEWED'}, 404)
       assert.equal(reviewed.data.reviewerId, admin.id)
       assert.equal((await call(path, admin)).data.status, target.projectId ? 'DISMISSED' : 'RESOLVED')
     }

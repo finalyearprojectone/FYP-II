@@ -1,6 +1,33 @@
 # Fatima module audit
 
-## Initial checklist
+## December 2026 follow-up
+
+This section supersedes the earlier checklist and run counts below. The [test guide](FATIMA_TESTING_GUIDE.md) explains how to reproduce the checks with disposable data.
+
+| Responsibility | Findings and changes | Verification |
+|---|---|---|
+| Registration and login | Kept email verification, password recovery and database-backed roles. Added individual session revocation on logout. Suspending a user ends existing sessions and cancels pending recovery grants. | Local SMTP, Express, Next proxy and PostgreSQL tests cover invalid input, OTP expiry and reuse, recovery, logout and independent logins. The browser journey covers signup through recovery. |
+| Profiles | Shared name validation across signup, profile edits and administrator creation. Updated the session and public profile caches after a successful edit. | Chrome checks the profile menu before reload and the name and photo after reload. API checks cover private fields, photo validation, ownership and removal. |
+| Messaging | Kept membership checks for text and audio. Added a history cursor bound to the conversation and assigned message times after acquiring the write lock. | API checks cover simultaneous sends, arrivals between history requests, unrelated cursors, validation, inbox privacy and persistence. Chrome checks both participants, notifications and voice playback. |
+| Administration | Added list retries and accurate next-page controls. The dashboard reads its counts from one database snapshot. The UI sends the version of the project being reviewed so the server can reject outdated decisions. | Tests exercise direct API role boundaries, project visibility, stale decisions, account search and suspension. Chrome approves and rejects a listing and checks the rejection reason. |
+| Reports and moderation | Exposed the existing reviewed state, reviewer name and report type. Kept visibility decisions separate from closing a report. | API and browser checks cover review, resolution, dismissal, hiding and restoring content. |
+
+The additive migration `8_fatima_session_revocation` is required for each database. It stores only the token digest, account identifier and expiry. Existing application data stays in place. Rabia’s integration test now verifies that logout invalidates the previous session and continues with the newly issued cookie. Community and marketplace business logic are unchanged.
+
+The backend build, Prisma validation and the production frontend build passed. Node reported 160 backend test entries across the team modules and 18 frontend unit tests passing. The backend run includes parent suites and 20 entries for Fatima. After concurrent processes exhausted local memory, the complete backend run passed with one test file at a time. Use these commands from the repository root with a dedicated test database configured.
+
+```powershell
+node backend/node_modules/tsx/dist/cli.mjs --tsconfig frontend/tsconfig.json --test frontend/src/modules/laiba/tests/assistant.unit.test.mjs
+Set-Location backend
+node node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 src/modules/*/tests/*.test.mjs
+node node_modules/tsx/dist/cli.mjs src/modules/fatima/tests/demo.mjs --browser
+```
+
+The browser suite checks light and dark layouts at six viewport widths. It uses Chrome's test microphone and scripted speech recognition events. Real inbox delivery, microphone hardware, speech recognition quality and physical mobile device behavior require separate checks. Production load testing and penetration testing remain outside this verification.
+
+## Historical baseline
+
+### Initial checklist
 
 | Scope | Initial status | Evidence or gap |
 |---|---|---|
@@ -13,7 +40,7 @@
 | Standalone fictional demo setup | MISSING | Test data previously tied to integration test runtime |
 | External inbox | BLOCKED BY EXTERNAL DEPENDENCY | No authorized recipient supplied |
 
-## Final run
+### Earlier run
 
 - The original workspace was clean on main. No source changes were made under Areeba, Rabia or Laiba's module directories. No app schema changes, production migrations or pushes were performed.
 - The admin API groups users once by role. The dashboard adds three counts, dates and confirmation for restoration. During the initial expanded Chrome run, a suspension click following report closure was lost. Disabling pending actions and revalidating only affected lists fixed that sequence.
@@ -24,7 +51,7 @@
 - Counts from this matrix: 38 V, 9 M, 1 X. Repository implementation coverage excluding unresolved live delivery is 47/48 (97.9%). Verified coverage is 38/48 (79.2%). These are grouped acceptance areas, not a measurement of lines of code or every individual interaction.
 - Test data stayed on the isolated PostgreSQL cluster. Early runs before automatic teardown left fictional schemas in its disposable postgres database. Final runs used foundry_test, verified current_schema and removed only their own random schemas. No real email recipients were contacted. Test-only dependencies live under ignored .cache/qa.
 
-## Traceability and evidence
+### Earlier traceability and evidence
 
 The 48 rows below group related acceptance checks. Each row has equal weight. V means VERIFIED COMPLETE for the stated checks, M means IMPLEMENTED — MANUAL VERIFICATION REQUIRED, X means BLOCKED — EXTERNAL CONFIGURATION REQUIRED. Other possible outcomes are BLOCKED — OTHER MODULE DEPENDENCY and FAILED — REQUIRES FIX. A grouped pass does not imply exhaustive security certification.
 

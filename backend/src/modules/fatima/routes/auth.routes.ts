@@ -20,7 +20,7 @@ import {
 import { hashPassword, verifyPassword } from '../services/password.service.js'
 import { issueSessionCookie, cookieOptions } from '../controllers/session.controller.js'
 import { prisma } from '../../../database/prisma.js'
-import { requireAuth } from '../../../middleware/auth.js'
+import { readSession, requireAuth } from '../../../middleware/auth.js'
 import { asyncHandler } from '../../../shared/async-handler.js'
 
 export const authRoutes = Router()
@@ -151,9 +151,17 @@ authRoutes.post(
   }),
 )
 
-authRoutes.post('/logout', (_req, res) =>
-  res.clearCookie('foundry_session', cookieOptions).json({ data: { signedOut: true } }),
-)
+authRoutes.post('/logout', asyncHandler(async (req, res) => {
+  const session = readSession(req.cookies.foundry_session)
+  if (session) {
+    const { userId, digest, expiresAt } = session
+    await prisma.$executeRaw`
+      INSERT INTO "RevokedSession" ("userId", digest, "expiresAt")
+      SELECT id, ${digest}, ${expiresAt} FROM "User" WHERE id = ${userId}
+      ON CONFLICT (digest) DO NOTHING`
+  }
+  res.clearCookie('foundry_session', cookieOptions).json({ data: { signedOut: true } })
+}))
 authRoutes.get(
   '/session',
   requireAuth,

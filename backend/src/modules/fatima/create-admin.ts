@@ -1,6 +1,6 @@
 import { prisma } from '../../database/prisma.js'
 import { hashPassword } from './services/password.service.js'
-import { emailInput, resetInput } from './validators/auth.validator.js'
+import { displayName, emailInput, resetInput } from './validators/auth.validator.js'
 
 export async function createAdmin(email: string, password: string, name = 'System Administrator') {
   const address = emailInput.parse({ email }).email
@@ -14,7 +14,7 @@ export async function createAdmin(email: string, password: string, name = 'Syste
     return { id: existing.id, created: false }
   }
   resetInput.parse({ password, confirmPassword: password })
-  if (password.length < 16 || name.trim().length < 2 || name.trim().length > 80)
+  if (password.length < 16 || !displayName.safeParse(name).success)
     throw Error('Invalid administrator configuration')
   const user = await prisma.user.create({
     data: {

@@ -1,3 +1,4 @@
+import { Rows } from '@/components/loading'
 import { Bell, BellRing, Check, Circle, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
@@ -14,8 +15,8 @@ export function NotificationBell({ userId }: { userId: string }) {
   const [failed, setFailed] = useState(false)
   const [limit, setLimit] = useState(40)
   const { mutate: revalidate } = useSWRConfig()
-  const { data, error, mutate } = useSWR(['notifications', userId, limit],
-    () => apiRequest<Result>('/notifications?limit=' + limit), { refreshInterval: 30000 })
+  const { data, error, mutate, isLoading } = useSWR(['notifications', userId, limit],
+    () => apiRequest<Result>('/notifications?limit=' + limit), { refreshInterval: 30000, keepPreviousData: true })
   useEffect(() => {
     if (!window.EventSource) return
     const stream = new EventSource('/api/proxy/notifications/stream')
@@ -64,7 +65,7 @@ export function NotificationBell({ userId }: { userId: string }) {
           <button className="icon-button" aria-label="Close notifications" onClick={() => panel.current?.close()}><X /></button>
         </header>
         {failed && <p role="alert">Unable to update notifications. Try again.</p>}
-        {error ? <p role="alert">Notifications unavailable.</p> : !data ? <p role="status" className="notice-loading">Loading notifications…</p> :
+        {error ? <p role="alert">Notifications unavailable. <button className="link-button" onClick={() => mutate()}>Retry</button></p> : !data ? <Rows label="Loading notifications…" count={4} /> :
           !data.data.items.length ? <div className="notice-empty" role="status">
             <BellRing aria-hidden="true" /><strong>No notifications yet</strong>
             <small>Updates from Foundry will appear here.</small>
@@ -90,7 +91,7 @@ export function NotificationBell({ userId }: { userId: string }) {
                 </button>
               </div>
             })}
-            {data.data.more && <button className="link-button" onClick={() => setLimit(n => Math.min(500, n + 40))}>Show older notifications</button>}
+            {data.data.more && <button className="link-button" disabled={isLoading} aria-busy={isLoading} onClick={() => setLimit(n => Math.min(500, n + 40))}>Show older notifications</button>}
           </>}
       </section>
     </dialog>

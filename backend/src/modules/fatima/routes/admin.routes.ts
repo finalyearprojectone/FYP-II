@@ -8,7 +8,11 @@ import { asyncHandler } from '../../../shared/async-handler.js'
 
 function paging(value: unknown) {
   const page = z.coerce.number().int().min(1).max(1000000).default(1).parse(value)
-  return { skip: (page - 1) * 100, take: 100 }
+  return { skip: (page - 1) * 100, take: 101 }
+}
+
+function pageResult<T>(rows: T[]) {
+  return { data: rows.slice(0, 100), pagination: { hasMore: rows.length > 100 } }
 }
 
 export const adminRoutes = Router()
@@ -44,7 +48,7 @@ adminRoutes.get(
         prisma.project.findMany({ ...recent, where: { status: { in: ['PENDING', 'APPROVED', 'REJECTED'] } },
           select: { id: true, title: true, status: true, createdAt: true } }),
         prisma.report.findMany({ ...recent, select: { id: true, reason: true, status: true, createdAt: true } }),
-      ])
+      ], { isolationLevel: 'RepeatableRead' })
     const counts = Object.fromEntries(roles.map(({ role, _count }) => [role, _count]))
     const users = roles.reduce((sum, row) => sum + row._count, 0)
     return res.json({ data: {
@@ -69,22 +73,25 @@ adminRoutes.get(
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       ...paging(req.query.page),
     })
-    return res.json({ data: projects })
+    return res.json(pageResult(projects))
   }),
 )
 
 adminRoutes.patch(
   '/projects/:id/status',
   asyncHandler(async (req, res) => {
-    const { status, rejectionReason } = z
+    const { status, rejectionReason, expectedUpdatedAt } = z
       .object({
         status: z.enum(['APPROVED', 'REJECTED']),
         rejectionReason: z.string().trim().min(1).max(300).optional(),
+        expectedUpdatedAt: z.string().datetime().optional(),
       })
       .strict()
       .parse(req.body)
     const project = await prisma.$transaction(async tx => {
-      const [before] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM "Project" WHERE id = ${String(req.params.id)} FOR UPDATE`
+      const [before] = await tx.$queryRaw<{ status: string; updatedAt: Date }[]>`SELECT status, "updatedAt" FROM "Project" WHERE id = ${String(req.params.id)} FOR UPDATE`
+      if (before && expectedUpdatedAt && before.updatedAt.toISOString() !== expectedUpdatedAt)
+        throw Object.assign(new Error('This submission has changed. Review the latest version before deciding.'), { statusCode: 409 })
       const updated = await tx.project.update({
         where: { id: String(req.params.id), status: { in: ['PENDING', 'APPROVED', 'REJECTED'] } },
         data: { status, rejectionReason: status === 'REJECTED' ? (rejectionReason ?? null) : null },
@@ -114,7 +121,7 @@ adminRoutes.get(
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       ...paging(req.query.page),
     })
-    return res.json({ data: challenges })
+    return res.json(pageResult(challenges))
   }),
 )
 
@@ -168,8 +175,9 @@ adminRoutes.patch(
 )
 
 const reportContent = {
+  reviewer: { select: { name: true } },
   author: { select: { id: true, name: true } },
-  project: { select: { id: true, title: true, description: true, status: true } },
+  project: { select: { id: true, title: true, description: true, status: true, updatedAt: true } },
   challenge: { select: { id: true, title: true, body: true, hidden: true } },
   comment: { select: { id: true, body: true, hidden: true, challengeId: true } },
 } as const
@@ -183,7 +191,7 @@ adminRoutes.get(
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       ...paging(req.query.page),
     })
-    res.json({ data })
+    res.json(pageResult(data))
   }),
 )
 adminRoutes.get(
@@ -205,7 +213,7 @@ adminRoutes.patch(
       .parse(req.body)
     const data = await prisma.$transaction(async tx => {
       const updated = await tx.report.update({
-        where: { id: String(req.params.id), status: { in: ['OPEN', 'REVIEWED'] } },
+        where: { id: String(req.params.id), status: status === 'REVIEWED' ? 'OPEN' : { in: ['OPEN', 'REVIEWED'] } },
         data: { status, reviewerId: req.user!.id, resolvedAt: status === 'REVIEWED' ? null : new Date() },
       })
       const event = updated.id + ':' + status

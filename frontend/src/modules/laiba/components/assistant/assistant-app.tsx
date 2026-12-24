@@ -1,4 +1,5 @@
 'use client'
+import { ThreadSkeleton } from '@/components/loading'
 import { Bot, History, Lightbulb, MessageSquarePlus, RotateCcw, Sparkles, X } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -24,9 +25,7 @@ export function AssistantApp() {
   if (viewer.loading)
     return (
       <main className="subpage">
-        <div className="shell" role="status">
-          Loading the assistant…
-        </div>
+        <div className="shell"><ThreadSkeleton /></div>
       </main>
     )
   if (!viewer.user)

@@ -168,7 +168,7 @@ export function CommentThread({ comments, path, userId, likes, refreshLikes, rep
             <textarea autoFocus name="body" className="form-control" required minLength={2} maxLength={3000}
               defaultValue={editing ? item.body : ''} placeholder="Write a reply…" />
           </label>
-          <button className="button button-primary" disabled={!!busy}>{editing ? 'Save comment' : 'Post reply'}</button>
+          <button className="button button-primary" aria-busy={busy === id} disabled={!!busy}>{editing ? 'Save comment' : 'Post reply'}</button>
           <button type="button" disabled={!!busy} className="link-button" onClick={() => setComposer(undefined)}>Cancel</button>
         </form>}
         {count > 0 && <button className="thread-toggle" aria-expanded={expanded} onClick={() => {

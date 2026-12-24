@@ -48,8 +48,11 @@ All auction records are interest signals only. No endpoint handles payments, esc
 - `GET /users/me/overview` returns three dashboard counts in display order. Students see approved projects, pending projects and live auctions they own. Buyers see public projects, active auctions and active auctions they have bid on. Organizations see visible posts, responses from others and discussion upvotes.
 - `GET /users/me/discussions` requires a signed-in `COMMUNITY_MEMBER`. It returns the account’s visible challenges with comment counts, the three latest visible responses from other users and the total number of such responses.
 - `POST /conversations/start`, `GET /conversations`, `GET /conversations/:id`, `POST /conversations/:id/messages` — account-based messaging, restricted to conversation members.
+- For stable older messages, send `before` with the oldest message ID from the visible page. The ID must belong to this thread. Page-only requests still work.
 - `POST /reports` — report exactly one project, challenge or comment.
 - Admin-only: `GET /admin/stats`, `GET /admin/projects`, `PATCH /admin/projects/:id/status`, `GET /admin/challenges`, `PATCH /admin/challenges/:id/moderation`, `PATCH /admin/comments/:id/moderation`, `GET /admin/reports`, `GET /admin/reports/:id`, `PATCH /admin/reports/:id/status`, `GET /users`, `GET /users/:id`, `PATCH /users/:id/suspension`.
+- Project decisions accept `expectedUpdatedAt` from the admin list. A stale timestamp returns 409. Admin projects, challenges and reports include `pagination.hasMore`.
+- Logout revokes the current session. Suspending a member ends all their sessions, and restored accounts must sign in again.
 - Participants can send recordings with `POST /conversations/:id/voice` and play them with `GET /conversations/:id/voice/:messageId`. See the [audio format and limits](docs/FATIMA_BACKEND.md#api-contract).
 - `GET /notifications?limit=40` returns the signed-in user’s newest items first, total unread count and a `more` flag. The limit ranges from 1 to 500. `GET /notifications/stream` sends authenticated refresh signals without notification content.
 - `PATCH /notifications/:id/read` marks an item read and returns a visibility-checked `href`. Use `PATCH /notifications/:id/unread` to mark it unread or `PATCH /notifications/read-all` to clear the account’s unread count.

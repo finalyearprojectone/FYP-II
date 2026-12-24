@@ -30,7 +30,7 @@ conversationRoutes.get(
         ...summary,
         messages: { orderBy: newest, take: 1, select: { body: true, createdAt: true, senderId: true } },
       },
-      orderBy: { updatedAt: 'desc' },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     })
     res.json({ data })
   }),
@@ -44,7 +44,7 @@ conversationRoutes.post(
     if (me === recipientId)
       return res.status(400).json({ error: { code: 'INVALID_RECIPIENT', message: 'Choose another member.' } })
     await prisma.user.findUniqueOrThrow({
-      where: { id: recipientId, isSuspended: false },
+      where: { id: recipientId, isSuspended: false, verifiedAt: { not: null } },
       select: { id: true },
     })
     if (projectId)
@@ -88,19 +88,25 @@ conversationRoutes.post(
 conversationRoutes.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const { page, limit } = z
+    const { page, limit, before } = z
       .object({
+        before: idInput.optional(),
         page: z.coerce.number().int().min(1).max(1000000).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(50),
       })
       .parse(req.query)
     const data = await prisma.conversation.findFirstOrThrow({
-      where: { id: String(req.params.id), members: { some: { id: req.user!.id } } },
+      where: {
+        id: String(req.params.id), members: { some: { id: req.user!.id } },
+        messages: before ? { some: { id: before } } : undefined,
+      },
       select: {
         ...summary,
         messages: {
           orderBy: newest,
-          skip: (page - 1) * limit,
+          // Existing page-only clients still work. A cursor keeps history stable during new arrivals.
+          cursor: before ? { id: before } : undefined,
+          skip: before ? 1 : (page - 1) * limit,
           take: limit + 1,
           include: messageDetails,
         },
@@ -121,8 +127,12 @@ async function send(conversationId: string, senderId: string, body: string, pcm?
       data: { updatedAt: new Date() },
       select: { members: { select: { id: true } } },
     })
+    // The conversation update serializes writers. PostgreSQL now() reflects transaction
+    // start, so assign the timestamp after taking the lock, even for simultaneous sends.
+    const last = await tx.message.findFirst({ where: { conversationId }, orderBy: newest, select: { createdAt: true } })
+    const createdAt = new Date(Math.max(Date.now(), (last?.createdAt.getTime() ?? 0) + 1))
     const message = await tx.message.create({
-      data: { conversationId, senderId, body, voice: pcm ? { create: { pcm: new Uint8Array(pcm) } } : undefined },
+      data: { conversationId, senderId, body, createdAt, voice: pcm ? { create: { pcm: new Uint8Array(pcm) } } : undefined },
       include: messageDetails,
     })
     await notify(tx, {
@@ -136,7 +146,7 @@ async function send(conversationId: string, senderId: string, body: string, pcm?
 }
 
 conversationRoutes.post('/:id/messages', asyncHandler(async (req, res) => {
-  const { body } = z.object({ body: z.string().trim().min(1).max(5000) }).strict().parse(req.body)
+  const { body } = z.object({ body: z.string().trim().min(1).max(5000).regex(/^[^\0]*$/, 'Remove unsupported characters.') }).strict().parse(req.body)
   res.status(201).json({ data: await send(String(req.params.id), req.user!.id, body) })
 }))
 

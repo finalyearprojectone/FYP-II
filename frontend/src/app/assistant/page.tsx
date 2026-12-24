@@ -1,3 +1,4 @@
+import { ThreadSkeleton } from '@/components/loading'
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { AssistantApp } from '@/modules/laiba/components/assistant/assistant-app'
@@ -13,9 +14,7 @@ export default function AssistantPage() {
     <Suspense
       fallback={
         <main className="subpage">
-          <div className="shell" role="status">
-            Loading the assistant…
-          </div>
+          <div className="shell"><ThreadSkeleton /></div>
         </main>
       }
     >

@@ -1,4 +1,5 @@
 'use client'
+import { FoundryMark, LaunchScreen } from '@/components/loading'
 import { NotificationBell } from '@/modules/fatima/components/notification-bell'
 import { dashboardFor, workspaceFor } from '@/modules/fatima/dashboard'
 import { useSignOut } from '@/modules/fatima/components/use-sign-out'
@@ -18,10 +19,7 @@ export function Brand({ signedIn = false, admin = false }: { signedIn?: boolean;
       href={admin ? '/admin' : signedIn ? '/dashboard' : '/'}
       aria-label={signedIn ? 'Dashboard' : 'Foundry home'}
     >
-      <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden>
-        <rect width="40" height="40" rx="12" fill="currentColor" />
-        <path fill="white" d="M10 10h22l-5 6H10zm0 9h15l-5 6h-4v6h-6z" />
-      </svg>
+      <FoundryMark />
       Foundry
     </Link>
   )
@@ -34,7 +32,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLElement>(null)
   const { dark, toggleTheme } = useTheme()
-  const { data, error, isLoading } = useSWR('session', async () => {
+  const { data, error, isLoading, mutate } = useSWR('session', async () => {
     const response = await fetch('/api/proxy/auth/session?optional=1', { cache: 'no-store' })
     if (response.status === 401) return null
     if (!response.ok) throw Error('Session unavailable')
@@ -87,9 +85,9 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
     }
   }, [])
   if (isLoading || data === undefined && !error)
-    return <div className="shell session-loading" role="status">Loading Foundry…</div>
+    return <LaunchScreen />
   if (error) return <main className="subpage shell" role="alert">
-    Could not verify your session. <a href="/sign-in">Return to sign in</a>
+    Could not verify your session. <button className="link-button" onClick={() => mutate()}>Retry</button> or <a href="/sign-in">Return to sign in</a>
   </main>
   if (!user && ['/dashboard','/admin','/profile','/messages','/my-projects','/my-bids'].includes(path))
     return <main className="shell subpage"><a href="/sign-in">Session ended. Sign in again</a></main>
@@ -140,7 +138,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
             </button>
             {user ? (
               <>
-                <NotificationBell userId={user.id} />
+                <NotificationBell key={user.id} userId={user.id} />
                 <ProfileMenu shortcuts={workspaceFor(user.role)?.links} key={path} user={user} logout={logout} />
                 <Link className="button button-primary" href={dashboard}>
                   Dashboard

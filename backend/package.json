@@ -2,7 +2,7 @@
   "name": "@foundry/backend",
   "private": true,
   "scripts": {
-    "test": "tsx --test src/modules/fatima/tests/integration.test.mjs",
+    "test": "tsx --test --test-concurrency=1 src/modules/fatima/tests/*.test.mjs",
     "test:rabia": "tsx --test src/modules/rabia/tests/integration.test.mjs",
     "predev": "prisma generate",
     "dev": "tsx watch src/app.ts --local-db",

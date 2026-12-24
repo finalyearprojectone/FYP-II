@@ -7,6 +7,7 @@ import './workspace.css'
 import './security.css'
 import './avatar.css'
 import './member-ui.css'
+import './loading.css'
 const jakarta = localFont({ src: './jakarta.woff2', weight: '200 800', display: 'swap' })
 import { AppNavigation } from '@/components/app-navigation'
 import { ThemeProvider } from '@/components/theme-provider'

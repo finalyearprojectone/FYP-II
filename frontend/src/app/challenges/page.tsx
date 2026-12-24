@@ -1,4 +1,5 @@
 'use client'
+import { WaitStatus } from '@/components/loading'
 
 import { EmptyResults, Filters, Pager, Skeleton } from '@/components/discovery'
 import { Plus } from 'lucide-react'
@@ -13,6 +14,7 @@ export default function ChallengesPage() {
   const [category, setCategory] = useState('')
   const { data, error, isLoading, mutate } = useSWR(['challenges', query, category, page], () =>
     listChallenges({ q: query, category, page, limit: 12 }),
+    { keepPreviousData: true },
   )
   const { data: categories, error: categoryError } = useSWR('/categories/challenges', listChallengeCategories)
   return (
@@ -69,7 +71,7 @@ export default function ChallengesPage() {
           </label>
         </Filters>
         {categoryError && <p role="alert">Categories could not be loaded.</p>}
-        {isLoading && <Skeleton />}
+        {isLoading && (data?.data.length ? <WaitStatus label="Updating discussions…" /> : <Skeleton kind="community" />)}
         {error && (
           <p className="status-box" role="alert">
             Discussions could not load.{' '}
@@ -89,7 +91,7 @@ export default function ChallengesPage() {
             }}
           />
         )}
-        <div className="challenge-grid">
+        <div className="challenge-grid" aria-busy={isLoading && !!data?.data.length}>
           {!error &&
             data?.data.map((challenge) => <ChallengeCard key={challenge.id} challenge={challenge} />)}
         </div>

@@ -55,7 +55,7 @@ export function ChallengeFields({ challenge, busy }: { challenge?: ChallengeSumm
           placeholder="Who is affected? Where do existing solutions fall short? What could students investigate?"
         />
       </label>
-      <button className="button button-primary" disabled={busy || !data?.data.length}>
+      <button className="button button-primary" aria-busy={busy} disabled={busy || !data?.data.length}>
         {busy ? 'Saving…' : challenge ? 'Save changes' : 'Publish discussion'}
       </button>
     </>

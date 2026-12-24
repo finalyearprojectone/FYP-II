@@ -1,10 +1,10 @@
 'use client'
+import { Matching, PanelSkeleton } from '@/components/loading'
 
 import { Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { FormEvent, useState } from 'react'
 import { EmptyState } from '@/components/empty-state'
-import { Skeleton } from '@/components/discovery'
 import { useViewer } from '@/modules/ariba/components/management'
 import { MatchCard } from '@/modules/laiba/components/match-card'
 import { requestRecommendations, type RecommendationResponse } from '@/modules/laiba/services/recommendations'
@@ -49,7 +49,7 @@ export default function RecommendationsPage() {
         </p>
 
         {viewer.loading ? (
-          <Skeleton />
+          <PanelSkeleton kind="form" />
         ) : !viewer.user ? (
           <EmptyState
             kind="ai"
@@ -79,21 +79,14 @@ export default function RecommendationsPage() {
                 <span id="requirements-help" className="muted-copy">
                   {requirements.length} / 2000 · mention features, technologies or a budget for better matches
                 </span>
-                <button className="button button-primary" disabled={busy || tooShort}>
+                <button className="button button-primary" aria-busy={busy} disabled={busy || tooShort}>
                   <Sparkles />
                   {busy ? 'Finding relevant projects…' : 'Find project matches'}
                 </button>
               </div>
             </form>
 
-            {busy && (
-              <>
-                <p className="muted-copy" role="status">
-                  Analysing your requirements. This can take up to 20 seconds.
-                </p>
-                <Skeleton />
-              </>
-            )}
+            {busy && <Matching />}
 
             {error && (
               <p className="status-box" role="alert">

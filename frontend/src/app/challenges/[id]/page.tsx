@@ -1,4 +1,6 @@
 'use client'
+import { WaitStatus } from '@/components/loading'
+import { PanelSkeleton } from '@/components/loading'
 
 import { useDecision } from '@/components/decision'
 import { EmptyState } from '@/components/empty-state'
@@ -20,7 +22,8 @@ export default function ChallengeDetailPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const { mutate: invalidate } = useSWRConfig()
-  const [busy, setBusy] = useState(false)
+  const [action, setAction] = useState('')
+  const busy = Boolean(action)
   const [comment, setComment] = useState('')
   const [editing, setEditing] = useState(false)
   const [reportNotice, setReportNotice] = useState('')
@@ -58,7 +61,7 @@ export default function ChallengeDetailPage() {
     event.preventDefault()
     setErrorMessage('')
     setNotice('')
-    setBusy(true)
+    setAction('comment')
     try {
       await apiRequest(path + '/comments', {
         method: 'POST',
@@ -70,13 +73,13 @@ export default function ChallengeDetailPage() {
     } catch (failure) {
       setErrorMessage(failure instanceof Error ? failure.message : 'Comment could not be added.')
     } finally {
-      setBusy(false)
+      setAction('')
     }
   }
   async function toggleVote() {
     setErrorMessage('')
     setNotice('')
-    setBusy(true)
+    setAction('vote')
     try {
       await apiRequest(path + '/votes', {
         method: voteData?.data.voted ? 'DELETE' : 'PUT',
@@ -86,7 +89,7 @@ export default function ChallengeDetailPage() {
     } catch (failure) {
       setErrorMessage(failure instanceof Error ? failure.message : 'Vote could not be saved.')
     } finally {
-      setBusy(false)
+      setAction('')
     }
   }
   async function saveDiscussion(event: FormEvent<HTMLFormElement>) {
@@ -94,7 +97,7 @@ export default function ChallengeDetailPage() {
     setErrorMessage('')
     setNotice('')
     const form = new FormData(event.currentTarget)
-    setBusy(true)
+    setAction('save')
     try {
       await apiRequest(path, {
         method: 'PATCH',
@@ -110,7 +113,7 @@ export default function ChallengeDetailPage() {
     } catch (failure) {
       setErrorMessage(failure instanceof Error ? failure.message : 'Discussion could not be updated.')
     } finally {
-      setBusy(false)
+      setAction('')
     }
   }
   async function deleteDiscussion() {
@@ -121,7 +124,7 @@ export default function ChallengeDetailPage() {
       })) === null
     )
       return
-    setBusy(true)
+    setAction('delete')
     try {
       await apiRequest(path, { method: 'DELETE' })
       await invalidate(isChallengeFeed, undefined, { revalidate: true })
@@ -130,7 +133,7 @@ export default function ChallengeDetailPage() {
     } catch (failure) {
       setErrorMessage(failure instanceof Error ? failure.message : 'Discussion could not be deleted.')
     } finally {
-      setBusy(false)
+      setAction('')
     }
   }
   async function reportComment(commentId: string) {
@@ -159,7 +162,7 @@ export default function ChallengeDetailPage() {
     setReportNotice('')
     const target = event.currentTarget
     const form = new FormData(target)
-    setBusy(true)
+    setAction('report')
     try {
       await apiRequest('/reports', {
         method: 'POST',
@@ -174,7 +177,7 @@ export default function ChallengeDetailPage() {
     } catch (failure) {
       setReportError(failure instanceof Error ? failure.message : 'The report could not be submitted.')
     } finally {
-      setBusy(false)
+      setAction('')
     }
   }
   return (
@@ -183,11 +186,8 @@ export default function ChallengeDetailPage() {
         <Link href="/challenges" className="back-link">
           ← All discussions
         </Link>
-        {isLoading && (
-          <p className="status-box" role="status">
-            Loading discussion…
-          </p>
-        )}
+        {busy && <WaitStatus label="Updating discussion…" />}
+        {isLoading && <PanelSkeleton kind="discussion" />}
         {error && (
           <p className="status-box" role="alert">
             {error.message || 'This discussion could not be loaded.'}{' '}
@@ -215,7 +215,7 @@ export default function ChallengeDetailPage() {
                 >
                   {editing ? 'Cancel edit' : 'Edit discussion'}
                 </button>
-                <button className="button button-secondary" disabled={busy} onClick={deleteDiscussion}>
+                <button className="button button-secondary" aria-busy={action === 'delete'} disabled={busy} onClick={deleteDiscussion}>
                   Delete discussion
                 </button>
               </div>
@@ -230,7 +230,7 @@ export default function ChallengeDetailPage() {
               <div className="challenge-actions">
                 {user ? (
                   <button
-                    disabled={busy || !voteData || Boolean(voteError)}
+                    aria-busy={action === 'vote'} disabled={busy || !voteData || Boolean(voteError)}
                     className="button button-secondary"
                     onClick={toggleVote}
                     aria-pressed={Boolean(voteData?.data.voted)}
@@ -270,7 +270,7 @@ export default function ChallengeDetailPage() {
                         placeholder="What causes this problem? Share a limitation, research question or idea to test."
                       />
                     </label>
-                    <button className="button button-primary" disabled={busy || !comment.trim()}>
+                    <button className="button button-primary" aria-busy={action === 'comment'} disabled={busy || !comment.trim()}>
                       Post perspective
                     </button>
                   </form>
@@ -321,7 +321,7 @@ export default function ChallengeDetailPage() {
                       Details
                       <textarea name="details" className="form-control" maxLength={2000} />
                     </label>
-                    <button disabled={busy} className="button button-secondary">
+                    <button aria-busy={action === 'report'} disabled={busy} className="button button-secondary">
                       Send report
                     </button>
                   </form>

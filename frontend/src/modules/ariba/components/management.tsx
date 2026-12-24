@@ -58,7 +58,7 @@ export function Manage({
           Edit
         </Link>
       )}
-      <button className="link-button mp-delete" disabled={busy} onClick={remove}>
+      <button className="link-button mp-delete" aria-busy={busy} disabled={busy} onClick={remove}>
         Delete
       </button>
       {error && <p role="alert">{error}</p>}

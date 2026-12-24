@@ -1,4 +1,5 @@
 import { z } from 'zod'
+export const displayName = z.string().trim().min(2).max(80).regex(/^[^\x00-\x1f\x7f]+$/, 'Use a single line for your name.')
 export const emailInput = z
   .object({ email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(254) })
   .strict()
@@ -16,7 +17,7 @@ export const resetInput = z.object(pair).strict().refine(matches, 'Passwords do 
 export const registerInput = emailInput
   .extend({
     ...pair,
-    name: z.string().trim().min(2).max(80),
+    name: displayName,
     role: z.enum(['STUDENT', 'BUYER', 'COMMUNITY_MEMBER']),
   })
   .refine(matches, 'Passwords do not match.')

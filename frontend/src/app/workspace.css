@@ -568,13 +568,6 @@ input:read-only {
 .prompt .admin-actions {
   justify-content: end;
 }
-.skeleton {
-  height: 245px;
-  background: linear-gradient(100deg, var(--line), var(--card), var(--line));
-  background-size: 220%;
-  border-radius: var(--radius);
-  animation: sweep 1.3s infinite;
-}
 @keyframes enter {
   from {
     opacity: 0;
@@ -955,8 +948,7 @@ input:read-only {
 @media (prefers-reduced-motion: reduce) {
   .ship,
   .saturn,
-  .ai-panel,
-  .skeleton {
+  .ai-panel {
     animation: none;
   }
 }

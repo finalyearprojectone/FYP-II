@@ -1,4 +1,5 @@
 'use client'
+import { InboxSkeleton, ThreadSkeleton, WaitStatus } from '@/components/loading'
 
 import { VoiceControls } from '@/modules/fatima/components/voice-controls'
 import './chat.css'
@@ -99,7 +100,7 @@ function useHistoryScroll(key: string, messages?: Message[]) {
 
 export default function MessagesPage() {
   return (
-    <Suspense fallback={<p>Loading messages...</p>}>
+    <Suspense fallback={<main className="subpage inbox-page"><div className="shell"><InboxSkeleton /></div></main>}>
       <Inbox />
     </Suspense>
   )
@@ -110,7 +111,9 @@ function Inbox() {
   const [voiceBusy, setVoiceBusy] = useState(false)
   const [showContacts, setShowContacts] = useState(false)
   const contactsToggle = useRef<HTMLButtonElement>(null)
-  const [page, setPage] = useState(1)
+  const [cursors, setCursors] = useState<string[]>([])
+  const page = cursors.length + 1
+  const before = cursors.at(-1)
   const [sending, setSending] = useState(false)
   const router = useRouter()
   const [selectedId, setSelectedId] = useState(params.get('thread') ?? '')
@@ -130,7 +133,8 @@ function Inbox() {
   useEffect(() => {
     if (!selectedId && activeConversationId) setSelectedId(activeConversationId)
   }, [activeConversationId, selectedId])
-  const path = '/conversations/' + encodeURIComponent(activeConversationId) + '?page=' + page
+  const path = '/conversations/' + encodeURIComponent(activeConversationId) + '?page=' + page +
+    (before ? '&before=' + encodeURIComponent(before) : '')
   type Thread = { data: ConversationDetail; pagination: { page: number; hasMore: boolean } }
   const {
     data: thread,
@@ -152,7 +156,7 @@ function Inbox() {
   )
   async function refresh() {
     jumpToLatest()
-    setPage(1)
+    setCursors([])
     await Promise.all([
       page === 1 ? mutateThread() : globalMutate('/conversations/' + encodeURIComponent(activeConversationId) + '?page=1'),
       globalMutate('/conversations'),
@@ -161,14 +165,15 @@ function Inbox() {
   function selectConversation(id: string) {
     setShowContacts(false)
     if (id === activeConversationId && page === 1) {
+      if (threadError) void mutateThread()
       jumpToLatest()
       return
     }
-    setPage(1)
+    setCursors([])
     if (id !== activeConversationId) setBody('')
     setErrorMessage('')
     setSelectedId(id)
-    router.replace('/messages', { scroll: false })
+    router.replace('/messages?thread=' + encodeURIComponent(id), { scroll: false })
   }
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -214,14 +219,10 @@ function Inbox() {
         </div>
         {(inboxError || identityError) && (
           <p className="status-box" role="alert">
-            Sign in to view your messages.
+            Could not load your inbox. <button className="link-button" onClick={() => { void globalMutate("/users/me"); void globalMutate("/conversations") }}>Retry</button>
           </p>
         )}
-        {isLoading && (
-          <p className="status-box" role="status">
-            Loading inbox…
-          </p>
-        )}
+        {!identityError && !inboxError && (isLoading || !currentUser) && <InboxSkeleton />}
         {currentUser && !identityError && !inboxError && !isLoading && !activeConversationId && inbox?.data.length === 0 && (
           <EmptyState
             kind="messages"
@@ -261,8 +262,12 @@ function Inbox() {
                 })}
             </aside>
             <section className="message-thread" aria-label="Message thread">
-              {loadingThread && !selected && <p role="status">Loading messages...</p>}
-              {threadError && <p role="alert">Conversation unavailable.</p>}
+              {loadingThread && !selected && <ThreadSkeleton />}
+              {threadError && <div role="alert" className="thread-empty">
+                <p>Conversation unavailable.</p>
+                <button className="link-button" onClick={() => mutateThread()}>Retry</button>
+                {page > 1 && <button className="link-button" onClick={() => setCursors([])}>Latest messages</button>}
+              </div>}
               {selected ? (
                 <>
                   <div className="thread-head">
@@ -279,8 +284,8 @@ function Inbox() {
                   </div>
                   <div className="message-list" aria-live="polite" aria-busy={loadingThread}
                     tabIndex={0} aria-label="Message history" ref={history} onScroll={rememberPosition}>
-                    {loadingThread ? <p role="status">Loading messages…</p> : thread?.pagination.hasMore && (
-                      <button className="link-button" disabled={voiceBusy || sending} onClick={() => setPage(page + 1)}>
+                    {loadingThread ? <WaitStatus visible label="Loading messages…" /> : thread?.pagination.hasMore && (
+                      <button className="link-button" disabled={voiceBusy || sending} onClick={() => setCursors([...cursors, selected.messages[0].id])}>
                         Older messages
                       </button>
                     )}
@@ -303,7 +308,7 @@ function Inbox() {
                       </Fragment>
                     })}
                     {page > 1 && !loadingThread && (
-                      <button className="link-button" disabled={voiceBusy || sending} onClick={() => setPage(page - 1)}>
+                      <button className="link-button" disabled={voiceBusy || sending} onClick={() => setCursors(cursors.slice(0, -1))}>
                         Newer messages
                       </button>
                     )}
@@ -332,7 +337,7 @@ function Inbox() {
                       />
                       <VoiceControls key={selected.id} thread={selected.id} busy={setVoiceBusy} error={setErrorMessage}
                         disabled={sending} refresh={refresh} dictate={text => setBody(old => (old ? old + ' ' : '') + text)} />
-                      <button type="submit" className="button button-primary" aria-label="Send text" disabled={voiceBusy || sending || !body.trim() || body.length > 5000}>
+                      <button type="submit" className="button button-primary" aria-label={sending ? "Sending message" : "Send text"} aria-busy={sending} disabled={voiceBusy || sending || !body.trim() || body.length > 5000}>
                         <Send /> <span>Send</span>
                       </button>
                     </form>

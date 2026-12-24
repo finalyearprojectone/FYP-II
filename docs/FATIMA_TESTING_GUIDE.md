@@ -15,7 +15,7 @@ pnpm.cmd exec tsc -p frontend --noEmit
 pnpm.cmd build
 ```
 
-Before validation, configure the private backend environment as described in the [README](../README.md). Review migration history and back up existing databases before deploying. Voice messages and notifications require migration `4_messaging`. Run `pnpm.cmd --dir backend db:deploy` against the development database and regenerate the client with `pnpm.cmd --dir backend db:generate`. Do not reset the database.
+Before validation, configure the private backend environment as described in the [README](../README.md). Review migration history and back up existing databases before deploying. Voice messages and notifications require migration `4_messaging`. Per-session logout requires `8_fatima_session_revocation`. Run `pnpm.cmd --dir backend db:deploy` against the development database and regenerate the client with `pnpm.cmd --dir backend db:generate`. Do not reset the database.
 
 For normal development run `pnpm.cmd dev:api` in one terminal and `pnpm.cmd dev` in another. Open http://localhost:3000. Use a verified address you control for real email tests. SMTP acceptance alone cannot prove inbox delivery. Use the isolated demo below for fictional records.
 
@@ -38,6 +38,7 @@ Use a separate local PostgreSQL server. Create an empty database named `foundry_
 
 ```powershell
 # Configure TEST_DATABASE_URL once in backend/.env before running these commands.
+# Runs the account, messaging, moderation and notification suites serially.
 pnpm.cmd --dir backend test
 # Optional browser driver, installed outside the application dependency tree
 npm.cmd install --prefix .cache/qa --ignore-scripts --no-audit --no-fund playwright-core@1.66.0

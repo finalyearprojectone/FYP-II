@@ -17,6 +17,10 @@ PostgreSQL is the canonical store. Prisma models and constraints live in `backen
 
 Foreign keys cascade only for dependent records (e.g. project documents and comments). Unique constraints prevent duplicate email addresses, categories, project slugs, and challenge votes. Indexes support public project/challenge feeds, owner dashboards, conversation timelines, and moderation queues. Password hashes are never exposed in public queries. Every query that reads private content must also enforce the current user or administrator scope; never infer identity from request body data.
 
+## Session revocation
+
+Migration `8_fatima_session_revocation` adds `RevokedSession`. Each row stores a unique token digest, the associated `User.id` and the token expiry. Logout revokes one session. The API removes expired entries during cleanup, and deleting the user removes their entries. Suspension and password reset increment `User.sessionVersion` to invalidate all previous sessions.
+
 ## Profile photos
 
 Migration 3_profile_photo adds ProfilePhoto. Its primary key userId references User.id with cascading deletion. The unique filename identifies the active public WebP. The content column stores compressed binary bytes. User.imageUrl remains optional.

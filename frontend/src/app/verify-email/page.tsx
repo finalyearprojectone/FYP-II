@@ -14,12 +14,15 @@ export default function Verify() {
     [success, setSuccess] = useState(false)
   const inputs = useRef<(HTMLInputElement | null)[]>([])
   useEffect(() => {
-    const saved = sessionStorage.getItem('verification')
-    if (!saved) {
+    let data: Pending
+    try {
+      data = JSON.parse(sessionStorage.getItem('verification') ?? 'null')
+      if (!data || typeof data.flowId !== 'string' || !Number.isFinite(data.sent) ||
+          !['SIGNUP', 'RECOVERY'].includes(data.purpose) || typeof data.masked !== 'string') throw Error()
+    } catch {
       window.location.replace('/sign-in')
       return
     }
-    const data: Pending = JSON.parse(saved)
     setFlow(data)
     setNotice(data.message ?? 'Verification code sent successfully.')
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -148,7 +151,7 @@ export default function Verify() {
               )}
               <button
                 className="button button-primary"
-                disabled={expired || busy || digits.join('').length !== 6}
+                aria-busy={busy} disabled={expired || busy || digits.join('').length !== 6}
               >
                 {busy ? <LoaderCircle className="spin" /> : recovery ? 'Verify code' : 'Verify Email'}
               </button>

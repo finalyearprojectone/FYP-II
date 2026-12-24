@@ -1,3 +1,4 @@
+import { displayName } from '../validators/auth.validator.js'
 import { notify } from '../services/notifications.service.js'
 import { visibleComment } from '../../rabia/services/challenges.service.js'
 import { photoRoutes } from './photo.routes.js'
@@ -49,8 +50,8 @@ userRoutes.get('/me/discussions', requireAuth, requireRole('COMMUNITY_MEMBER'), 
 }))
 const profileInput = z
   .object({
-    name: z.string().trim().min(2).max(80).optional(),
-    bio: z.string().trim().max(500).optional(),
+    name: displayName.optional(),
+    bio: z.string().trim().max(500).regex(/^[^\0]*$/, 'Remove unsupported characters.').optional(),
   })
   .strict()
   .refine((input) => Object.keys(input).length > 0)
@@ -158,7 +159,7 @@ userRoutes.patch(
   requireRole('ADMIN'),
   asyncHandler(async (req, res) => {
     const id = req.params.id as string
-    const { suspended } = z.object({ suspended: z.boolean() }).parse(req.body)
+    const { suspended } = z.object({ suspended: z.boolean() }).strict().parse(req.body)
     if (id === req.user!.id)
       return res.status(400).json({
         error: { code: 'INVALID_ACTION', message: 'Administrators cannot suspend their own account.' },
@@ -171,11 +172,13 @@ userRoutes.patch(
         .json({ error: { code: 'FORBIDDEN', message: 'Administrator accounts cannot be suspended here.' } })
     const user = await prisma.$transaction(async tx => {
       const changed = await tx.user.updateMany({
-        where: { id, role: { not: 'ADMIN' }, isSuspended: !suspended }, data: { isSuspended: suspended },
+        where: { id, role: { not: 'ADMIN' }, isSuspended: !suspended },
+        data: { isSuspended: suspended, sessionVersion: suspended ? { increment: 1 } : undefined },
       })
       const target = await tx.user.findUniqueOrThrow({ where: { id },
         select: { id: true, name: true, isSuspended: true, updatedAt: true } })
       if (changed.count) {
+        if (suspended) await tx.emailChallenge.deleteMany({ where: { userId: id, purpose: 'RECOVERY' } })
         const action = suspended ? 'suspended' : 'restored'
         const event = id + ':' + action + target.updatedAt.toISOString()
         await notify(tx, { kind: 'account', event, to: [id], title: 'Your account was ' + action, href: '/profile' })

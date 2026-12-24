@@ -1,4 +1,5 @@
 'use client'
+import { PanelSkeleton, Rows } from '@/components/loading'
 
 import { Count, WorkspaceArt } from '@/modules/fatima/components/dashboard-hero'
 import { noticeType } from '@/modules/fatima/components/notice-types'
@@ -30,6 +31,8 @@ type Stats = {
   openReports: number
 }
 type Project = {
+  updatedAt: string
+  rejectionReason: string | null
   description: string
   id: string
   title: string
@@ -45,10 +48,11 @@ type Report = {
   status: string
   reason: string
   details?: string
-  project?: Pick<Project, 'id' | 'title' | 'description' | 'status'> | null
+  project?: Pick<Project, 'id' | 'title' | 'description' | 'status' | 'updatedAt'> | null
   challenge?: Content | null
   comment?: Content | null
   author: { name: string }
+  reviewer: { name: string } | null
 }
 type User = {
   imageUrl: string | null
@@ -70,14 +74,16 @@ type Challenge = {
 function useList<T>(path: string, enabled: boolean) {
   const [position, setPosition] = useState({ path, page: 1 })
   const page = position.path === path ? position.page : 1
-  const list = useSWR(enabled ? path + '&page=' + page : null, (key) => apiRequest<{ data: T[] }>(key))
+  const list = useSWR(enabled ? path + '&page=' + page : null, (key) => apiRequest<{ data: T[]; pagination: { hasMore?: boolean; total?: number } }>(key))
   const rows = list.error ? undefined : list.data
+  const more = rows?.pagination.hasMore ?? (page * 100 < (rows?.pagination.total ?? 0))
   return {
     ...list,
     data: rows,
     controls: (
       <div>
-        {list.isLoading && <span>Loading...</span>}
+        {list.error && <p role="alert">Could not load this list. <button className="link-button" onClick={() => list.mutate()}>Retry</button></p>}
+        {list.isLoading && <Rows label="Loading records…" />}
         {!list.isLoading &&
           rows?.data.length === 0 &&
           (page === 1 && path === '/admin/reports?status=PENDING' ? (
@@ -99,12 +105,13 @@ function useList<T>(path: string, enabled: boolean) {
               description="There are no records in this view."
             />
           ))}
+        {(page > 1 || more) && <span>Page {page}</span>}
         {page > 1 && (
           <button className="link-button" onClick={() => setPosition({ path, page: page - 1 })}>
             Previous
           </button>
         )}
-        {rows?.data.length === 100 && (
+        {more && (
           <button className="link-button" onClick={() => setPosition({ path, page: page + 1 })}>
             Next
           </button>
@@ -121,6 +128,7 @@ export default function AdminPage() {
   const [status, setStatus] = useState('PENDING')
   useEffect(() => {
     const pending = () => {
+      if (location.hash === '#Reports') setReportStatus('PENDING')
       if (location.hash === '#Pending') setStatus('PENDING')
     }
     pending()
@@ -144,6 +152,11 @@ export default function AdminPage() {
   const users = useList<User>('/users?limit=100' + filters, !!stats.data)
   const challenges = useList<Challenge>('/admin/challenges?list=all', !!stats.data)
   const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 4500)
+    return () => clearTimeout(timer)
+  }, [notice])
   async function update(path: string, body: unknown) {
     if (saving) return
     setSaving(true)
@@ -159,11 +172,12 @@ export default function AdminPage() {
       await Promise.all(changed.map((item) => item.mutate()))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Action failed.')
+      await Promise.all([projects.mutate(), reports.mutate(), challenges.mutate(), users.mutate(), stats.mutate()])
     } finally {
       setSaving(false)
     }
   }
-  async function reject(id: string) {
+  async function reject({ id, updatedAt }: Pick<Project, 'id' | 'updatedAt'>) {
     const reason = await ask({
       title: 'Reject listing?',
       field: 'Reason (optional, up to 300 characters)',
@@ -172,7 +186,7 @@ export default function AdminPage() {
     })
     if (reason !== null)
       update('/admin/projects/' + id + '/status', {
-        status: 'REJECTED',
+        status: 'REJECTED', expectedUpdatedAt: updatedAt,
         rejectionReason: reason.trim() || undefined,
       })
   }
@@ -191,10 +205,11 @@ export default function AdminPage() {
     return (
       <main className="subpage">
         <p role="alert">{stats.error.message}</p>
+        <button className="button button-secondary" onClick={() => stats.mutate()}>Retry dashboard</button>
         <Link href="/sign-in">Sign in</Link>
       </main>
     )
-  if (!stats.data) return <main className="session-loading" role="status">Loading administration…</main>
+  if (!stats.data) return <main className="subpage"><PanelSkeleton kind="dashboard" /></main>
   const totals = stats.data.data
   const pending = totals.pendingProjects + totals.openReports
   const activity = Object.values(stats.data.recent).flat()
@@ -202,21 +217,11 @@ export default function AdminPage() {
   return (
     <main className="subpage">
       <div id="Overview">
-        {saving && <p role="status">Saving changes…</p>}
-        {[stats.error, projects.error, reports.error, challenges.error, users.error].some(Boolean) && (
-          <p className="status-box" role="alert">
-            Some records could not be loaded.
-          </p>
-        )}
-        {notice && (
-          <p className="status-box" role="status">
-            {notice}
-          </p>
-        )}
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
+        {(saving || notice || error) && (
+          <div className="admin-feedback" role={error ? "alert" : "status"}>
+            {error || notice || "Saving changes…"}
+            {error && <button className="link-button" onClick={() => setError("")}>Dismiss</button>}
+          </div>
         )}
         <section className="review-banner" aria-label="Review queue">
           <div className="review-heading">
@@ -258,7 +263,7 @@ export default function AdminPage() {
         <section className="activity-overview" id="Activity">
           <div className="section-head"><h2>Platform activity</h2><small>Last 7 days</small></div>
           {events.error ? <button className="link-button" onClick={() => events.mutate()}>Retry activity</button>
-            : !events.data ? <p role="status">Loading activity…</p>
+            : !events.data ? <Rows label="Loading activity…" />
             : !events.data.data.length ? <p className="muted-copy">No notifications this week.</p>
             : <dl>{events.data.data.map(({kind, total}) => {
               const [Icon, label] = noticeType(kind)
@@ -288,21 +293,22 @@ export default function AdminPage() {
               <div>
                 <strong>{project.title}</strong>
                 <p>{project.description}</p>
+                {project.rejectionReason && <p><b>Reason for rejection</b> · {project.rejectionReason}</p>}
                 <span>
                   {project.category.name} · {project.owner.name} · {project.status.toLowerCase()}
                 </span>
               </div>
               <div className="admin-actions">
-                <button disabled={saving} className="button button-secondary" onClick={() => reject(project.id)}>
+                {project.status !== 'REJECTED' && <button disabled={saving} className="button button-secondary" onClick={() => reject(project)}>
                   Reject
-                </button>
-                <button
+                </button>}
+                {project.status !== 'APPROVED' && <button
                   className="button button-primary"
                   disabled={saving}
-                  onClick={() => update(`/admin/projects/${project.id}/status`, { status: 'APPROVED' })}
+                  onClick={() => update(`/admin/projects/${project.id}/status`, { status: 'APPROVED', expectedUpdatedAt: project.updatedAt })}
                 >
                   Approve
-                </button>
+                </button>}
               </div>
             </article>
           ))}
@@ -340,25 +346,31 @@ export default function AdminPage() {
           {reports.data?.data.map((report) => (
             <article className="admin-row" key={report.id}>
               <div>
+                <span className="moderation-label">{report.project ? "Project" : report.challenge ? "Discussion" : "Comment"}</span>
                 <strong>{report.project?.title ?? report.challenge?.title ?? report.reason}</strong>
                 <span>
-                  {report.reason} {report.details} · reported by {report.author.name} ·{' '}
+                  {!report.comment && report.reason} {report.details} · reported by {report.author.name} ·{' '}
                   {report.status.toLowerCase()}
                 </span>
                 <p>{report.comment?.body ?? report.challenge?.body ?? report.project?.description}</p>
                 <p>Reported {new Date(report.createdAt).toLocaleString()}
+                  {report.reviewer && " · Handled by " + report.reviewer.name}
                   {report.resolvedAt && ` · Closed ${new Date(report.resolvedAt).toLocaleString()}`}
                 </p>
                 {report.comment && visibility('comments', report.comment)}
                 {report.challenge && visibility('challenges', report.challenge)}
                 {report.project?.status === 'APPROVED' && (
-                  <button disabled={saving} className="link-button" onClick={() => reject(report.project!.id)}>
+                  <button disabled={saving} className="link-button" onClick={() => reject(report.project!)}>
                     Reject listing
                   </button>
                 )}
               </div>
               {['OPEN', 'REVIEWED'].includes(report.status) && (
-                <div className="admin-actions">
+                <div className="admin-actions report-actions">
+                  {report.status === "OPEN" && <button className="button button-secondary" disabled={saving}
+                    onClick={() => update("/admin/reports/" + report.id + "/status", { status: "REVIEWED" })}>
+                    Mark reviewed
+                  </button>}
                   <button
                     className="button button-secondary"
                     disabled={saving}

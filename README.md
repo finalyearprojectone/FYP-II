@@ -90,7 +90,9 @@ The bell shows marketplace and discussion announcements, auction activity, messa
 
 Start PostgreSQL before the API. On Windows, Foundry can restart a matching [existing local development cluster](docs/FATIMA_BACKEND.md#windows-development-startup) when Prisma cannot reach it. A fresh clone needs its own PostgreSQL server. If your local database lives under `node_modules`, back it up outside the dependency tree before reinstalling dependencies.
 
-After every pull, stop the API, run `pnpm install`, then start it again with `pnpm dev:api`. This regenerates Prisma Client but never changes the database schema. Check for new migrations with `pnpm --dir backend exec prisma migrate status` and review them before running `db:deploy`. Before running tests or builds without starting the API, run `pnpm --dir backend db:generate`.
+After pulling changes, stop the API, run `pnpm install` and check `pnpm --dir backend exec prisma migrate status`. Review pending migrations and apply them with `pnpm --dir backend db:deploy` before restarting the API. **Migration `8_fatima_session_revocation` is required for session checks and logout.** Include `RevokedSession` in database backups.
+
+`pnpm dev:api` regenerates Prisma Client without applying migrations. Before running tests or builds without starting the API, run `pnpm --dir backend db:generate`.
 
 Run `pnpm dev:api` in one terminal and `pnpm dev` in another, both from the root. Visit [Foundry](http://localhost:3000) and check [API health](http://localhost:4000/api/health). With the default local origin, the development API also accepts port 3001 if Next.js switches ports. In production, set `WEB_ORIGIN` to the exact frontend origin.
 
@@ -104,8 +106,7 @@ Ordinary registration requires email verification. To create a separate administ
 | `pnpm exec tsc -p frontend --noEmit` | Check web types |
 | `pnpm build:api` | Compile Express into backend/dist |
 | `pnpm build` | Build the Next.js application |
-| `pnpm --dir backend test` | Run the shared PostgreSQL integration suite |
-| `pnpm --dir backend exec tsx --test src/modules/fatima/tests/notifications.test.mjs` | Check notification recipients, access, links, duplicate prevention and activity totals |
+| `pnpm --dir backend test` | Run the accounts, messaging, administration and notification integration suites serially against PostgreSQL |
 | `pnpm --dir backend run test:rabia` | Run the isolated Community & Discussions API tests. See [Rabia’s audit and testing instructions](docs/RABIA_FINAL_AUDIT.md) for the optional Chrome checks. |
 | `pnpm --dir backend exec tsx --test src/modules/ariba/tests/market.test.mjs` | Run the isolated marketplace API tests. See the [marketplace testing guide](backend/src/modules/ariba/tests/README.md) for the Chrome suite. |
 | `pnpm --dir backend start` and `pnpm start` | Start both compiled applications in separate terminals |

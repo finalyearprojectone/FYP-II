@@ -106,7 +106,7 @@ Paths below are relative to /api on Express or /api/proxy in the browser. Send J
 | Public | GET /users/:id/public | Active member ID, name, role, bio and image URL |
 | Member | POST /conversations/start | recipientId and optional projectId. Returns 201 or 200 for existing thread |
 | Member | GET /conversations | Own threads, project, members and newest message |
-| Participant | GET /conversations/:id?page=1&limit=50 | Newest page first, chronological within each page, pagination.hasMore. Limit 1 to 100 |
+| Participant | GET /conversations/:id?page=1&limit=50 | Newest page first, chronological within each page, pagination.hasMore. Limit 1 to 100. Optional before is the oldest message ID on the current page. It takes precedence over the numeric offset so incoming messages do not shift older results. |
 | Participant | POST /conversations/:id/messages | body of 1 to 5000 trimmed characters |
 | Participant | POST /conversations/:id/voice | Multipart audio field with mono 16 kHz signed little-endian PCM16 samples, 60 seconds maximum |
 | Participant | GET /conversations/:id/voice/:messageId | Private WAV playback. Thread responses include voice.messageId for recordings and omit raw samples. |
@@ -131,7 +131,7 @@ Migration 4_messaging adds VoiceClip and Notification. Message delivery, project
 
 In Messages, Enter sends and Shift+Enter adds a line. Recording requires HTTPS or localhost and microphone permission. Preview or discard the recording before sending. Dictation inserts editable text and depends on browser speech recognition, which may send audio to the browser vendor for processing.
 
-Admin projects, challenges and reports use page numbers starting at 1 with 100 rows per page.
+Admin projects, challenges and reports use page numbers starting at 1 with 100 rows per page and pagination.hasMore. The review UI sends expectedUpdatedAt from the project along with its decision. A changed submission returns 409 and must be reviewed again. Reports can move from OPEN to REVIEWED and from either pending state to RESOLVED or DISMISSED.
 
 ### Profile photos
 
@@ -147,7 +147,7 @@ No storage credentials or upload folder are required. On other environments inst
 
 Registration accepts STUDENT, BUYER or COMMUNITY_MEMBER (organizations). ADMIN requires the private bootstrap. Email is trimmed and lowercased. New passwords use Node scrypt with a random salt, N=32768, r=8, p=3. Use at least eight characters including ASCII upper and lower case, a digit and a special character. The API rejects inputs exceeding 1024 UTF-16 code units. The strength estimate is advisory. Proxied users share the API source IP allowance. In-memory rate limits apply per process. Email availability deliberately reveals account status and permits up to 30 requests per source IP per minute and 10 per address. The database controls code expiry, attempts and cooldown independently.
 
-The seven-day signed JWT is sent in an HttpOnly SameSite=Lax cookie. The proxy checks browser origins on writes. Express checks the configured origin and current database role and suspension. Import requireAuth and requireRole from backend/src/middleware/auth.ts and run requireAuth first. Read req.user.id and req.user.role. Logout clears the browser cookie. A previously copied token remains valid until expiry while the account is active.
+The seven-day signed JWT is sent in an HttpOnly SameSite=Lax cookie. The proxy checks browser origins on writes. Express checks the configured origin and current database role and suspension. Import requireAuth and requireRole from backend/src/middleware/auth.ts and run requireAuth first. Read req.user.id and req.user.role. Each login gets a unique session identifier. Logout clears the browser cookie and records a digest in RevokedSession until the token expires. Other devices remain signed in. Suspension increments the account session version and cancels outstanding recovery grants. Restoring access requires a fresh sign-in. Apply migration 8_fatima_session_revocation and regenerate Prisma Client before starting this version.
 
 Example PATCH /users/me body and abbreviated response
 

@@ -153,6 +153,4 @@
 @media (prefers-reduced-motion: no-preference) {
   .member-home :is(.workspace-row,.personal-feeds a) { transition: transform .2s, border-color .2s; }
   .member-home :is(.workspace-row,.personal-feeds a):hover { transform: translateY(-3px); border-color: var(--accent); }
-  .member-home .session-loading { animation: dashboard-pulse 1s ease-in-out infinite alternate; background: var(--accent-soft); border-radius: 18px; }
-  @keyframes dashboard-pulse { to { opacity: .55; } }
 }

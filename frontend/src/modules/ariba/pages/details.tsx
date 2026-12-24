@@ -1,4 +1,5 @@
 'use client'
+import { PanelSkeleton } from '@/components/loading'
 
 import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
@@ -9,14 +10,13 @@ import { apiRequest } from '@/lib/api'
 
 import type { Project as ProjectDetail } from '../types'
 import { Manage, useViewer } from '../components/management'
-import { Skeleton } from '@/components/discovery'
 import { EmptyState } from '@/components/empty-state'
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { auctionStatusLabel, effectiveAuctionStatus, formatAmount, formatEnd } from '@/modules/laiba/utils/auctions'
 export default function Details() {
   return (
-    <Suspense fallback={<Skeleton />}>
+    <Suspense fallback={<PanelSkeleton kind="project" />}>
       <Detail />
     </Suspense>
   )
@@ -93,7 +93,7 @@ function Detail() {
         <Link href="/projects" className="back-link">
           ← All projects
         </Link>
-        {(isLoading || loading) && <Skeleton />}
+        {(isLoading || loading) && <PanelSkeleton kind="project" />}
         {(error || (mine && !loading && !user)) && (
           <p className="status-box" role="alert">
             This project could not be loaded.
@@ -228,7 +228,7 @@ function Detail() {
                   </Link>
                 ) : (
                   <>
-                    <button className="button button-primary" onClick={contactOwner} disabled={contacting}>
+                    <button className="button button-primary" onClick={contactOwner} aria-busy={contacting} disabled={contacting}>
                       {contacting ? 'Opening conversation…' : 'Contact Project Owner'}
                     </button>
                     {contactError && (
@@ -260,7 +260,7 @@ function Detail() {
                           Details
                           <textarea name="details" className="form-control" maxLength={2000} />
                         </label>
-                        <button className="button button-secondary" disabled={reporting}>
+                        <button className="button button-secondary" aria-busy={reporting} disabled={reporting}>
                           Send report
                         </button>
                       </form>

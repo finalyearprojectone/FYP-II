@@ -1,4 +1,5 @@
 'use client'
+import { Cards } from '@/components/loading'
 
 import { Gavel } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
@@ -104,7 +105,7 @@ export default function AuctionsPage() {
           value={amounts[auction.id] ?? ''}
           onChange={(event) => setAmounts((current) => ({ ...current, [auction.id]: event.target.value }))}
         />
-        <button className="button button-primary" disabled={busy === auction.id}>
+        <button className="button button-primary" aria-busy={busy === auction.id} disabled={busy === auction.id}>
           {busy === auction.id ? 'Placing…' : 'Place bid'}
         </button>
       </form>
@@ -125,11 +126,7 @@ export default function AuctionsPage() {
           Bids are discussion signals only. Foundry never collects money, handles transactions, or guarantees
           an agreement.
         </p>
-        {isLoading && (
-          <p className="status-box" role="status">
-            Loading auctions…
-          </p>
-        )}
+        {isLoading && <Cards kind="auctions" />}
         {error && (
           <p className="status-box" role="alert">
             Auctions could not load. Please try again shortly.

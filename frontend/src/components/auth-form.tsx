@@ -1,4 +1,5 @@
 'use client'
+import { WaitStatus } from '@/components/loading'
 import { dashboardFor } from '@/modules/fatima/dashboard'
 import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
@@ -211,7 +212,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
               {error} {reset && <Link href="/forgot-password">Request another code</Link>}
             </p>
           )}
-          <button className="button button-primary auth-submit" disabled={blocked}>
+          {busy && <WaitStatus label="Processing your request…" />}
+          <button className="button button-primary auth-submit" aria-busy={busy} disabled={blocked}>
             {busy ? (
               <>
                 <LoaderCircle className="spin" /> Please wait…

@@ -146,5 +146,9 @@ export async function reset(token: unknown, password: string) {
   })
 }
 export function purgeExpired() {
-  return prisma.emailChallenge.deleteMany({ where: { expiresAt: { lte: new Date() } } })
+  const where = { expiresAt: { lte: new Date() } }
+  return prisma.$transaction([
+    prisma.emailChallenge.deleteMany({ where }),
+    prisma.revokedSession.deleteMany({ where }),
+  ])
 }

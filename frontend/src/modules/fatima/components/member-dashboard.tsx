@@ -1,3 +1,4 @@
+import { Cards, Rows } from '@/components/loading'
 import { DashboardMetrics, WorkspaceArt } from './dashboard-hero'
 import Link from 'next/link'
 import useSWR from 'swr'
@@ -35,7 +36,7 @@ function Feed<T extends { id: string }>({ title, href, kind, result, render }: {
     <section className="member-feed">
       <div className="section-head"><h2>{title}</h2><Link className="link-arrow" href={href}>View all</Link></div>
       {result.error ? <p role="alert">Unable to load {title.toLowerCase()}.</p>
-        : !rows ? <div className="session-loading" role="status">Loading {title.toLowerCase()}…</div>
+        : !rows ? kind === "projects" || kind === "community" ? <Cards feed kind={kind} /> : <Rows label={"Loading " + title + "…"} />
         : rows.length ? <div className="feed-items">{rows.slice(0, 3).map(row => <div key={row.id}>{render(row)}</div>)}</div>
         : <EmptyState kind={kind} title={kind === 'messages' ? 'No conversations yet' : kind === 'auctions' ? 'No active auctions' : kind === 'bids' ? 'No active bids' : 'No results here yet'}
             description={kind === 'messages' ? 'Contact a creator from a project listing.' : kind === 'auctions' ? 'Check back for new listings.' : kind === 'bids' ? 'Explore auctions to find a project.' : 'Check back for new community contributions.'}
@@ -105,7 +106,7 @@ function Student({user}: {user: AvatarUser}) {
   return <>
     <section className="member-feed">
       <div className="section-head"><h2>Project progress</h2><Link href="/my-projects">Manage all</Link></div>
-      {mine.error ? <p role="alert">Could not load your projects.</p> : !rows ? <Loading /> :
+      {mine.error ? <p role="alert">Could not load your projects.</p> : !rows ? <Cards feed kind="progress" /> :
         !rows.length ? <EmptyState kind="folder" title="Your first showcase" description="Share your completed project with the community." action="Add project" href="/projects/new" /> :
         <>
           <div className="role-counts"><strong>{counts.reduce((a,b)=>a+b,0)} submitted</strong>
@@ -132,7 +133,7 @@ function Student({user}: {user: AvatarUser}) {
 }
 
 function Loading() {
-  return <div className="session-loading" role="status">Loading activity...</div>
+  return <Rows label="Loading activity…" />
 }
 
 function Buyer({user}: {user: AvatarUser}) {

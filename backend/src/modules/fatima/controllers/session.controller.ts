@@ -1,4 +1,5 @@
 import type { Response } from 'express'
+import { randomUUID } from 'node:crypto'
 import jwt from 'jsonwebtoken'
 
 export const cookieOptions = {
@@ -15,6 +16,7 @@ export function issueSessionCookie(
   const secret = process.env.BETTER_AUTH_SECRET
   if (!secret || secret.length < 32) throw new Error('Authentication secret is not configured')
   const token = jwt.sign({ sub: user.id, role: user.role, version: user.sessionVersion }, secret, {
+    jwtid: randomUUID(),
     expiresIn: '7d',
     issuer: 'foundry-api',
     audience: 'foundry-web',

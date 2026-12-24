@@ -1,10 +1,10 @@
 'use client'
+import { PanelSkeleton, WaitStatus } from '@/components/loading'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useRef, useState, useEffect, type FormEvent } from 'react'
 import useSWR from 'swr'
 import { apiRequest } from '@/lib/api'
-import { Skeleton } from '@/components/discovery'
 import { useDecision } from '@/components/decision'
 import { useViewer } from '../components/management'
 import { ExistingAuction } from '../components/existing-auction'
@@ -52,7 +52,7 @@ export default function Editor() {
         Cannot open this editor. Check your access and connection.
       </p>
     )
-  if (loading || !categories.data || !limits.data || (id && !data)) return <Skeleton />
+  if (loading || !categories.data || !limits.data || (id && !data)) return <PanelSkeleton kind="form" />
   return (
     <main className="subpage mp">
       <div className="shell narrow-shell">
@@ -365,8 +365,9 @@ function ListingForm({
           {error}
         </p>
       )}
+      {progress !== null && <WaitStatus label="Submitting your project…" />}
       {progress !== null && <progress aria-label="Upload progress" max={100} value={progress} />}
-      <button className="button button-primary" disabled={progress !== null}>
+      <button className="button button-primary" aria-busy={progress !== null} disabled={progress !== null}>
         {progress === null
           ? p
             ? 'Save changes'

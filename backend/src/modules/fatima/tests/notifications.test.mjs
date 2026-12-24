@@ -31,7 +31,10 @@ test('Notification delivery, visibility, idempotence and activity totals', async
     const { id } = await prisma.user.create({ data: {
       name, role, email: name+'@example.test', verifiedAt: new Date(), passwordHash: 'unused',
     } })
-    const token = jwt.sign({ version: 0 }, process.env.BETTER_AUTH_SECRET, {
+    return session(id, 0)
+  }
+  function session(id, version) {
+    const token = jwt.sign({ version }, process.env.BETTER_AUTH_SECRET, {
       subject: id, issuer: 'foundry-api', audience: 'foundry-web', expiresIn: '10m',
     })
     return { id, cookie: 'foundry_session=' + token }
@@ -51,6 +54,9 @@ test('Notification delivery, visibility, idempotence and activity totals', async
     assert.equal(expected ? res.status === expected : res.ok, true, path+' '+res.status+' '+JSON.stringify(json.error))
     return json.data
   }
+  for (const path of ['admin/stats', 'admin/reports', 'admin/projects', 'users'])
+    await call(org, path, undefined, 'GET', 403)
+  await call(org, 'users/' + seller.id + '/suspension', {suspended:true}, 'PATCH', 403)
   const notes = async (who, kind) => (await call(who,'notifications')).items.filter(n => n.kind === kind)
   const count = async (who, kind, total) => assert.equal((await notes(who,kind)).length,total,who.id+' '+kind)
   const patch = (who,path,body) => call(who,path,body,'PATCH')
@@ -142,6 +148,8 @@ test('Notification delivery, visibility, idempotence and activity totals', async
     assert.equal((await patch(person,'notifications/'+closure.id+'/read',{})).href,href)
   }
   for (const suspended of [true,true,false]) await patch(admin,'users/'+first.id+'/suspension',{suspended})
+  await call(first,'auth/session',undefined,'GET',401)
+  first.cookie = session(first.id, 1).cookie
   await count(first,'account',2)
   await count(admin,'account',2)
   const item = (await notes(seller,'message'))[0]

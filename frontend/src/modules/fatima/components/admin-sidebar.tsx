@@ -41,7 +41,7 @@ export function AdminLayout({user, logout, notice, brand, dark, toggleTheme, chi
       <header className="topbar">
         <div className="shell admin-bar">
           {brand}
-          <NotificationBell userId={user.id} />
+          <NotificationBell key={user.id} userId={user.id} />
           <AccountRoleBadge role="ADMIN" />
           <button className="icon-button" onClick={toggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
             {dark ? <Sun /> : <Moon />}

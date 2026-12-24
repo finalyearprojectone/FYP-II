@@ -67,7 +67,18 @@ model ProfilePhoto {
   content  Bytes
 }
 
+model RevokedSession {
+  digest    String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@index([userId])
+}
+
 model User {
+  revokedSessions   RevokedSession[]
   photo             ProfilePhoto?
   verifiedAt        DateTime?
   sessionVersion    Int              @default(0)

@@ -1,4 +1,5 @@
 'use client'
+import { Cards } from '@/components/loading'
 
 import { EmptyState } from '@/components/empty-state'
 import Link from 'next/link'
@@ -41,11 +42,7 @@ export default function MyBidsPage() {
         <p className="section-intro">
           Bids are recorded as interest only. No payments or financial transactions are processed.
         </p>
-        {isLoading && (
-          <p className="status-box" role="status">
-            Loading bids…
-          </p>
-        )}
+        {isLoading && <Cards kind="bids" />}
         {error && (
           <p className="status-box" role="alert">
             {error instanceof Error && /sign in|session|authenticat/i.test(error.message)

@@ -17,7 +17,6 @@ dialog.notice-panel { position:fixed; inset:0; margin:auto; padding:0; color:inh
 .notice-empty small { color:var(--muted); }
 @media (prefers-reduced-motion:no-preference) {
   .notice-empty svg { animation:notice-ring .65s ease-in-out; }
-  .notice-loading { animation:session-pulse 1.4s infinite alternate; background:linear-gradient(100deg,var(--card),var(--accent-soft),var(--card)); background-size:200% 100%; }
 }
 @keyframes notice-ring { 25% { rotate:14deg; } 60% { rotate:-10deg; } }
 .notice-panel .notice-item:focus-visible { outline-offset:0; }

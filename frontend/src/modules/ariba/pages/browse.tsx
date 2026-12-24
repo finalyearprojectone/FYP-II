@@ -1,4 +1,5 @@
 'use client'
+import { WaitStatus } from '@/components/loading'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
@@ -36,7 +37,7 @@ export function Browse({ mine = false, spotlight = false }: { mine?: boolean; sp
   const { data, error, isLoading, mutate } = useSWR(
     !mine || student ? ['market', mine ? user?.id : 'public', filters, spotlight] : null,
     () => listProjects({ ...filters, mine, limit: spotlight ? 3 : 12 }),
-    { shouldRetryOnError: false, dedupingInterval: 0 },
+    { keepPreviousData: true, shouldRetryOnError: false, dedupingInterval: 0 },
   )
   if (mine && !student)
     return loading ? (
@@ -189,7 +190,8 @@ export function Browse({ mine = false, spotlight = false }: { mine?: boolean; sp
         </button>
       </div>
       {(categories.error || tags.error) && <p role="alert">Some filter options could not load.</p>}
-      {isLoading && <Skeleton />}
+      {isLoading && !data && !spotlight && <p className="mp-total ghost-total" aria-hidden />}
+      {isLoading && (data ? <WaitStatus visible={!data.data.length} label="Updating projects…" /> : <Skeleton />)}
       {error ? (
         <p className="status-box" role="alert">
           {error.message}{' '}
@@ -206,7 +208,7 @@ export function Browse({ mine = false, spotlight = false }: { mine?: boolean; sp
                 {data.pagination.pages > 0 && ' · Page ' + filters.page + ' of ' + data.pagination.pages}
               </p>
             )}
-            {!data.data.length ? (
+            {!data.data.length && !isLoading ? (
               <EmptyState
                 kind={filtered ? 'projects' : 'folder'}
                 title={
@@ -226,7 +228,7 @@ export function Browse({ mine = false, spotlight = false }: { mine?: boolean; sp
                 href={!filtered && student ? '/projects/new' : undefined}
               />
             ) : (
-              <div className="listing-grid">
+              <div className="listing-grid" aria-busy={isLoading}>
                 {data.data.map((p) => (
                   <ProjectCard key={p.id} project={p}>
                     {mine ? (

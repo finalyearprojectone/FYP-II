@@ -1,4 +1,5 @@
 'use client'
+import { Cards } from '@/components/loading'
 import { Browse } from '@/modules/ariba/pages/browse'
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
@@ -42,7 +43,7 @@ const steps = [
   [Handshake, 'Meet a partner', 'Connect with people interested in your work.'],
 ] as const
 export function LandingPage() {
-  const { data } = useSWR('home-discussions', () => listChallenges({ limit: 2 }))
+  const { data, error, isLoading } = useSWR('home-discussions', () => listChallenges({ limit: 2 }))
   const main = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!main.current || !window.IntersectionObserver ||
@@ -115,7 +116,7 @@ export function LandingPage() {
           <div className="section-head">
             <div>
               <span className="section-kicker">
-                {data?.data.length ? 'Community discussions' : 'Example discussion topics'}
+                {isLoading || data?.data.length ? 'Community discussions' : 'Example discussion topics'}
               </span>
               <h2>Real-world challenges</h2>
             </div>
@@ -123,7 +124,8 @@ export function LandingPage() {
               Browse discussions <ArrowRight />
             </Link>
           </div>
-          <div className="challenge-grid">
+          {error && <p role="alert">Live discussions are unavailable. Showing examples.</p>}
+          {isLoading ? <Cards kind="community" count={2} /> : <div className="challenge-grid">
             {data?.data.length
               ? data.data.map((c) => <ChallengeCard key={c.id} challenge={c} />)
               : [
@@ -138,7 +140,7 @@ export function LandingPage() {
                     </span>
                   </Link>
                 ))}
-          </div>
+          </div>}
         </section>
         <section className="section shell" id="how">
           <span className="section-kicker">How it works</span>

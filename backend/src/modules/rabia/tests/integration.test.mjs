@@ -63,7 +63,7 @@ test('Community discussions on PostgreSQL', async (t) => {
   const owner = await account('sara', 'COMMUNITY_MEMBER')
   const student = await account('ali', 'STUDENT')
   const a = await login(owner)
-  const b = await login(student)
+  let b = await login(student)
   const categories = await call('categories/challenges')
   const categoryId = categories.find((c) => c.slug === 'environment').id
   const input = {
@@ -168,7 +168,9 @@ test('Community discussions on PostgreSQL', async (t) => {
     assert.equal((await call(votes, a)).voted, false)
     await call(votes, a, 'PUT')
     await call('auth/logout', b, 'POST')
-    assert.equal((await call(votes, await login(student))).voted, true)
+    await call(votes, b, 'GET', undefined, 401)
+    b = await login(student)
+    assert.equal((await call(votes, b)).voted, true)
     assert.equal((await call(path))._count.votes, 2)
     await Promise.all([call(votes, b, 'DELETE'), call(votes, b, 'DELETE')])
     assert.equal((await call(path))._count.votes, 1)

@@ -84,7 +84,7 @@ export function ExistingAuction({ project, mutate }: { project: Project; mutate:
                 {status === 'ENDED' ? 'ended' : 'ends'} {formatEnd(project.auction.endsAt)}
               </p>
               {status === 'ACTIVE' || status === 'CANCELLED' ? (
-                <button className="button button-secondary" onClick={toggleAuction} disabled={busy}>
+                <button className="button button-secondary" onClick={toggleAuction} aria-busy={busy} disabled={busy}>
                   {status === 'ACTIVE' ? 'Cancel auction' : 'Reactivate auction'}
                 </button>
               ) : (
