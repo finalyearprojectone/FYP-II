@@ -33,7 +33,7 @@ export default function Editor() {
   const { id } = useParams<{ id?: string }>()
   const { user, loading } = useViewer()
   const categories = useSWR('/categories/projects', listProjectCategories)
-  const limits = useSWR('/projects/limits', () => apiRequest<{ fileLimit: number }>('/projects/limits'))
+  const limits = useSWR('/projects/limits', () => apiRequest<{ fileLimit: number; submissionLimit?: number }>('/projects/limits'))
   const { data, error, mutate } = useSWR(
     id && user?.role === 'STUDENT' ? ['edit', id, user.id] : null,
     () => apiRequest<{ data: Project }>('/projects/' + encodeURIComponent(id!) + '/manage'),
@@ -69,6 +69,7 @@ export default function Editor() {
           project={data?.data}
           categories={categories.data.data}
           limit={limits.data.fileLimit}
+          submissionLimit={limits.data.submissionLimit ?? 20 * 1048576}
         />
         {data && <ExistingAuction project={data.data} mutate={mutate} />}
       </div>
@@ -80,10 +81,12 @@ function ListingForm({
   project: p,
   categories,
   limit,
+  submissionLimit,
 }: {
   project?: Project
   categories: ProjectCategory[]
   limit: number
+  submissionLimit: number
 }) {
   const router = useRouter()
   const ask = useDecision()
@@ -134,9 +137,9 @@ function ListingForm({
     ]
     if (
       next.filter((i) => i.kind === kind).length > (document ? 4 : 8) ||
-      next.reduce((n, i) => n + (i.file?.size ?? 0), 0) > 20 * 1024 * 1024
+      next.reduce((n, i) => n + (i.file?.size ?? 0), 0) > submissionLimit
     )
-      return selection('Selection exceeds the file count or 20 MB submission limit.')
+      return selection(`Selection exceeds the file count or ${submissionLimit / 1048576} MiB submission limit.`)
     selection('')
     set(next)
   }
@@ -287,7 +290,7 @@ function ListingForm({
         </div>
         <h2>02 · Media & documentation</h2>
         <p className="muted-copy">
-          JPG, PNG or WebP · 8 screenshots · 4 PDF or TXT documents · {limit / 1048576} MB each · 20 MB per
+          JPG, PNG or WebP · 8 screenshots · 4 PDF or TXT documents · {limit / 1048576} MiB each · {submissionLimit / 1048576} MiB per
           submission. Files are updated when you save.
         </p>
         {selectionError && (

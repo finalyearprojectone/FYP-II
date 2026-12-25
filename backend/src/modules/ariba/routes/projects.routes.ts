@@ -1,8 +1,9 @@
+import { receivePart, restoreUpload } from '../services/upload-parts.js'
 import { notify, auctionClosed } from '../../fatima/services/notifications.service.js'
 import { Router, type Request, type Response } from 'express'
 import { projectInput } from '../validators/projects.validator.js'
 import { createProjectSlug } from '../services/projects.service.js'
-import { fail, fileLimit, prepareFiles, upload } from '../services/files.js'
+import { fail, fileLimit, prepareFiles, submissionLimit } from '../services/files.js'
 import { listProjects, options } from '../controllers/projects.controller.js'
 import { prisma } from '../../../database/prisma.js'
 import { requireAuth, requireRole } from '../../../middleware/auth.js'
@@ -17,7 +18,7 @@ projectRoutes.get('/', asyncHandler(listProjects))
 projectRoutes.get('/mine', ...student, asyncHandler(listProjects))
 projectRoutes.get('/mine/technologies', ...student, asyncHandler(options))
 projectRoutes.get('/technologies', asyncHandler(options))
-projectRoutes.get('/limits', (_req, res) => res.json({ fileLimit }))
+projectRoutes.get('/limits', (_req, res) => res.json({ fileLimit, submissionLimit }))
 projectRoutes.get(
   '/files/:id',
   asyncHandler(async (req, res, next) => {
@@ -103,6 +104,7 @@ async function save(req: Request, res: Response) {
     }
   }
   const { remove, share, publicDocuments, clearCover, confirmed, ...fields } = projectInput.parse(input)
+  res.locals.projectStage = 'prepare-files'
   const files = await prepareFiles(Object.values(req.files ?? {}).flat(), publicDocuments)
   const cover = files.find((f) => f.kind === 'cover')
   const data = {
@@ -112,6 +114,7 @@ async function save(req: Request, res: Response) {
     confirmedAt: new Date(),
     coverUrl: cover?.url ?? (clearCover ? null : undefined),
   }
+  res.locals.projectStage = 'save-project'
   const project = await prisma.$transaction(
     async (tx) => {
       if (!(await tx.projectCategory.findUnique({ where: { id: fields.categoryId } })))
@@ -119,6 +122,7 @@ async function save(req: Request, res: Response) {
       const saved = id
         ? await tx.project.update({ where: { id, ownerId, status: { not: 'ARCHIVED' } }, data })
         : await tx.project.create({ data: { ...data, ownerId, slug: createProjectSlug(data.title) } })
+      res.locals.projectStage = 'save-documents'
       const projectId = saved.id
       await tx.projectDocument.deleteMany({
         where: {
@@ -145,15 +149,18 @@ async function save(req: Request, res: Response) {
         fail(400, 'Keep up to 8 screenshots and 4 documents.')
       for (const file of files)
         await tx.projectDocument.create({ data: { ...file, projectId }, select: { id: true } })
+      res.locals.projectStage = 'notify-admins'
       await notify(tx, { kind: 'submission', event: saved.id + ':' + saved.updatedAt.toISOString(), to: 'admins',
         title: (id ? 'Project resubmitted · ' : 'New project for review · ') + saved.title, href: '/admin#Pending' })
+      res.locals.projectStage = 'commit'
       return saved
     },
     { timeout: 30000 },
   )
   return res.status(id ? 200 : 201).json({ data: project })
 }
-projectRoutes.post('/', ...student, upload, asyncHandler(save))
+projectRoutes.post('/upload-parts/:uploadId/:slot', ...student, ...receivePart)
+projectRoutes.post('/', ...student, restoreUpload, asyncHandler(save))
 projectRoutes.patch(
   '/:id',
   ...student,
@@ -167,7 +174,7 @@ projectRoutes.patch(
       fail(404, 'Listing unavailable.')
     next()
   }),
-  upload,
+  restoreUpload,
   asyncHandler(save),
 )
 projectRoutes.delete(

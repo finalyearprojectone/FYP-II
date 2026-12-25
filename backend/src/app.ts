@@ -122,7 +122,15 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
     typeof error.statusCode === 'number'
       ? error.statusCode
       : 500
-  if (status >= 500) console.error('[api] Request failed')
+  if (res.locals.projectStage && status >= 500) {
+    const prismaCode = typeof code === 'string' && /^P\d{4}$/.test(code) ? code : 'unknown'
+    console.error('[Marketplace] Submission failed', res.locals.projectStage, prismaCode)
+    if (code === 'P2021' || code === 'P2022')
+      return res.status(503).json({ error: {
+        code: 'MARKETPLACE_UNAVAILABLE',
+        message: 'Project submission is temporarily unavailable. Please try again later.',
+      } })
+  } else if (status >= 500) console.error('[api] Request failed')
   return res.status(status).json({
     error: {
       code: 'REQUEST_FAILED',

@@ -78,6 +78,7 @@ model RevokedSession {
 }
 
 model User {
+  projectUploadParts ProjectUploadPart[]
   revokedSessions   RevokedSession[]
   photo             ProfilePhoto?
   verifiedAt        DateTime?
@@ -352,4 +353,15 @@ model Notification {
 
   @@index([userId, createdAt])
   @@index([userId, readAt])
+}
+
+model ProjectUploadPart {
+  ownerId String
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  slot Int
+  uploadId String
+  content Bytes
+  expiresAt DateTime
+  @@id([ownerId, slot])
+  @@index([expiresAt])
 }

@@ -7,7 +7,7 @@
     "test:rabia": "tsx --test src/modules/rabia/tests/integration.test.mjs",
     "predev": "prisma generate",
     "dev": "tsx watch src/app.ts --local-db",
-    "build": "prisma generate --schema=prisma/schema.prisma && tsc -p tsconfig.json",
+    "build": "prisma generate --schema=prisma/schema.prisma && tsc -p tsconfig.json && node prisma/check-project-uploads.mjs",
     "start": "node dist/app.js",
     "db:generate": "prisma generate",
     "db:deploy": "prisma migrate deploy",
@@ -23,6 +23,7 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.6",
+    "pdf-lib": "1.17.1",
     "sharp": "^0.35.6",
     "zod": "^3.25.67"
   },

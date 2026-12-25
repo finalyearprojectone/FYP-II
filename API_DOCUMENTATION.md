@@ -11,7 +11,7 @@ Base URL: `http://localhost:4000/api`. JSON errors use `{ "error": { "code": "VA
 - `POST /projects` and `PATCH /projects/:id` accept a full listing with `confirmed: true`. To upload files, send multipart form data with a JSON `listing` field and optional `cover`, `screenshot` and `document` parts. Both operations submit the listing for review.
 - `DELETE /projects/:id` removes the student's own project and its files.
 - `GET /projects/files/:id` serves shared files on public listings or private files to the owner. The ID identifies the file.
-- `GET /projects/limits` returns the per-file byte limit.
+- `GET /projects/limits` returns the per-file and per-submission byte limits. For large listings, POST sequential binary parts (3 MiB each except the last) to `/projects/upload-parts/:uploadId/:slot` with a fresh UUID and zero-based slots. Submit `{ uploadId, size, contentType }` as JSON to the usual create or edit route. Size and content type describe the complete multipart body.
 - `GET /categories/projects`, `GET /projects/technologies` and `GET /projects/mine/technologies` supply category and technology options.
 
 See the [marketplace API contract](backend/src/modules/ariba/README.md#api-contract) for sort values, validation and file replacement, removal and sharing.

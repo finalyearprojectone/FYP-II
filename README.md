@@ -6,10 +6,10 @@ Foundry connects students, project creators, buyers and organizations. Students 
 
 | Module | Owner | Responsibilities |
 | --- | --- | --- |
-| Projects | Areeba | Discover approved work and manage student listings, screenshots and documents |
-| Community | Rabia | Share real-world challenges and discuss potential solutions |
-| Recommendations and auctions | Laiba | Match requirements to projects, browse auctions and place bids |
-| Accounts and administration | Fatima | Email verification, password recovery, profiles, text and voice messages, notifications, approval and moderation |
+| Projects | Areeba Sarwar | Discover approved work and manage student listings, screenshots and documents. |
+| Community | Rabia Gohram | Share real-world challenges and discuss potential solutions |
+| Recommendations and auctions | Laiba Kanwal | Match requirements to projects, browse auctions and place bids |
+| Accounts and administration | Fatima Ali| Email verification, password recovery, profiles, text and voice messages, notifications, approval and moderation |
 
 Bids express interest. Participants arrange terms, payment and delivery independently. Recommendations fall back to keyword matching when AI generation is unavailable.
 
