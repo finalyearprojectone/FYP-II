@@ -1,7 +1,7 @@
 'use client'
 import { FoundryMark, LaunchScreen } from '@/components/loading'
 import { NotificationBell } from '@/modules/fatima/components/notification-bell'
-import { dashboardFor, workspaceFor } from '@/modules/fatima/dashboard'
+import { activeLink, dashboardFor, navigationFor, workspaceFor } from '@/modules/fatima/dashboard'
 import { useSignOut } from '@/modules/fatima/components/use-sign-out'
 import { ProfileMenu } from './profile-menu'
 import { AdminLayout } from '@/modules/fatima/components/admin-sidebar'
@@ -48,7 +48,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
   }, [path])
   useEffect(() => {
     if (!open) return
-    const desktop = window.matchMedia('(min-width: 1021px)')
+    const desktop = window.matchMedia('(min-width: 1201px)')
     const close = () => setOpen(false)
     function dismiss(event: Event) {
       const target = event.target as Node
@@ -63,13 +63,6 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
       document.removeEventListener('focusin', dismiss)
     }
   }, [open])
-  const links = [
-    ['/projects', 'Projects'],
-    ['/challenges', 'Challenges'],
-    ['/assistant', 'AI Assistant'],
-    user?.role === 'COMMUNITY_MEMBER' ? ['/challenges/new', 'Post challenge'] : ['/auctions', 'Auctions'],
-    user ? ['/messages', 'Messages'] : ['/#how', 'How it works'],
-  ]
   useEffect(() => {
     const restore = (e: PageTransitionEvent) => {
       if (e.persisted) window.location.reload()
@@ -97,18 +90,21 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
       {children}
     </AdminLayout>
   )
-  const active = links.find(([href]) => path === href) ?? links.find(([href]) => path.startsWith(href + '/'))
-  const items = links.map(([href, label]) => (
-    <Link
-      key={href}
-      href={href}
-      aria-current={active?.[0] === href ? 'page' : undefined}
-      onClick={() => setOpen(false)}
-    >
-      {href === '/assistant' && <Bot size={16} />}
-      {label}
-    </Link>
-  ))
+  const { primary, mobile } = navigationFor(user?.role)
+  function items(links: string[][]) {
+    const active = activeLink(links, path)
+    return links.map(([href, label]) => (
+      <Link
+        key={href}
+        href={href}
+        aria-current={active === href ? 'page' : undefined}
+        onClick={() => setOpen(false)}
+      >
+        {href === '/assistant' && <Bot size={16} />}
+        {label}
+      </Link>
+    ))
+  }
   return (
     <>
       <a className="skip" href="#content">
@@ -126,7 +122,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
         <div className="shell nav-row">
           <Brand signedIn={!!user} />
           <nav className="nav-links" aria-label="Main">
-            {items}
+            {items(primary)}
           </nav>
           <div className="nav-actions">
             <button
@@ -172,15 +168,9 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
         </div>
         {open && (
           <nav ref={menu} id="menu" className="mobile-nav" aria-label="Menu" onClick={() => setOpen(false)}>
-            {items}
+            {items(mobile)}
             {user ? (
-              <>
-                <Link href={dashboard}>Dashboard</Link>
-                {workspaceFor(user.role)?.links.filter(([url]) => !links.some(([href]) => href === url)).map(([url,label]) => <Link key={url} href={url}>{label}</Link>)}
-                <Link href="/profile">Profile</Link>
-
-                <button onClick={logout}>Sign Out</button>
-              </>
+              <button onClick={logout}>Sign Out</button>
             ) : (
               <>
                 <Link href="/sign-in">Log in</Link>

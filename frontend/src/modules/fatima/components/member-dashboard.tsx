@@ -1,3 +1,4 @@
+import { SavedChallenges } from '@/modules/rabia/components/challenge-card'
 import { Cards, Rows } from '@/components/loading'
 import { DashboardMetrics, WorkspaceArt } from './dashboard-hero'
 import Link from 'next/link'
@@ -197,6 +198,7 @@ export function MemberDashboard({user}: {user: AvatarUser & {role:string}}) {
         <DashboardMetrics role={user.role} id={user.id} />
       </section>
       {user.role === 'STUDENT' ? <Student user={user} /> : user.role === 'BUYER' ? <Buyer user={user} /> : <Organization user={user} />}
+      <SavedChallenges />
     </div>
   </main>
 }

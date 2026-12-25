@@ -3,8 +3,9 @@ import type { ChallengeSummary } from '@/modules/rabia/types'
 
 export type ChallengeCategory = { id: string; name: string; slug: string }
 
-export function listChallenges(query: { q?: string; category?: string; page?: number; limit?: number } = {}) {
+export function listChallenges(query: { sort?: string; q?: string; category?: string; page?: number; limit?: number } = {}) {
   const params = new URLSearchParams()
+  if (query.sort) params.set('sort', query.sort)
   if (query.page) params.set('page', String(query.page))
   if (query.limit) params.set('limit', String(query.limit))
   if (query.q) params.set('q', query.q)
@@ -22,6 +23,6 @@ export function isChallengeFeed(key: unknown) {
   return (
     key === 'home-discussions' ||
     key === 'dashboard-challenges' ||
-    (Array.isArray(key) && ['challenges', '/users/me/discussions'].includes(key[0]))
+    (Array.isArray(key) && ['challenges', '/challenges/saved', '/users/me/discussions'].includes(key[0]))
   )
 }

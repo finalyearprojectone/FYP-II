@@ -1,9 +1,11 @@
 'use client'
+import { priceDraft, priceError } from '../price'
+import { CategoryPicker } from '@/components/category-picker'
 import { PanelSkeleton, WaitStatus } from '@/components/loading'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useRef, useState, useEffect, type FormEvent } from 'react'
-import useSWR from 'swr'
+import useSWR, { mutate as refreshOptions } from 'swr'
 import { apiRequest } from '@/lib/api'
 import { useDecision } from '@/components/decision'
 import { useViewer } from '../components/management'
@@ -168,10 +170,10 @@ function ListingForm({
       title: value('title'),
       summary: value('summary'),
       description: value('description'),
-      categoryId: value('categoryId'),
+      categoryNames: form.getAll('categoryName').map(String),
       features: lines(value('features'), '\n'),
       techStack: [...new Set([...tags, ...lines(tag, ',')])],
-      expectedPrice: value('expectedPrice') ? Number(value('expectedPrice')) : null,
+      expectedPrice: value('expectedPrice') ? Number(value('expectedPrice').replaceAll(',', '')) : null,
       demoUrl: value('demoUrl') || null,
       repositoryUrl: value('repositoryUrl') || null,
       videoUrl: value('videoUrl') || null,
@@ -194,6 +196,7 @@ function ListingForm({
     track(0)
     try {
       await uploadListing(p?.id, body, track)
+      void refreshOptions('/categories/projects')
       sessionStorage.setItem(
         'listing-result',
         p ? 'Changes saved and submitted for review.' : 'Project submitted for review.',
@@ -212,19 +215,7 @@ function ListingForm({
           Project title
           <input name="title" defaultValue={p?.title} required minLength={4} maxLength={100} />
         </label>
-        <label>
-          Category
-          <select name="categoryId" required defaultValue={p?.categoryId ?? ''}>
-            <option value="" disabled>
-              Select a category
-            </option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CategoryPicker options={categories} initial={p} />
         <label>
           Short description (20–300 characters)
           <textarea
@@ -349,14 +340,36 @@ function ListingForm({
         ))}
         <label>
           Expected price (discussion only)
-          <input
-            name="expectedPrice"
-            type="number"
-            min=".01"
-            max="1000000"
-            step=".01"
-            defaultValue={p?.expectedPrice ?? ''}
-          />
+          <span className="mp-price">
+            <span>PKR</span>
+            <input
+              name="expectedPrice"
+              type="text"
+              inputMode="decimal"
+              placeholder="0"
+              maxLength={16}
+              defaultValue={priceDraft(p?.expectedPrice ?? '')}
+              onInput={event => {
+                const field = event.currentTarget
+                const end = field.selectionStart ?? field.value.length
+                const tail = field.value.slice(end).replaceAll(',', '').length
+                const next = priceDraft(field.value)
+                if (field.value !== next) {
+                  field.value = next
+                  let cursor = next.length
+                  for (let remaining = tail; cursor && remaining; ) {
+                    if (next[--cursor] !== ',') remaining--
+                  }
+                  // When Backspace removes a grouping comma, step past the
+                  // reinserted separator so the next press deletes a digit.
+                  if ((event.nativeEvent as InputEvent).inputType === 'deleteContentBackward' &&
+                      next[cursor - 1] === ',') cursor--
+                  field.setSelectionRange(cursor, cursor)
+                }
+                field.setCustomValidity(priceError(next))
+              }}
+            />
+          </span>
         </label>
         <label className="mp-check">
           <input type="checkbox" required name="confirmed" />I own this completed work or have permission from

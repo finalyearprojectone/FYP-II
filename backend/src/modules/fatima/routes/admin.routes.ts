@@ -69,7 +69,7 @@ adminRoutes.get(
       .parse(req.query.status)
     const projects = await prisma.project.findMany({
       where: status ? { status } : {},
-      include: { owner: { select: { id: true, name: true, email: true } }, category: true },
+      include: { owner: { select: { id: true, name: true, email: true } }, category: true, categories: true },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       ...paging(req.query.page),
     })
@@ -115,7 +115,7 @@ adminRoutes.get(
     const challenges = await prisma.challenge.findMany({
       include: {
         author: { select: { id: true, name: true } },
-        category: true,
+        category: true, categories: true,
         _count: { select: { comments: true, votes: true } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

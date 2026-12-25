@@ -88,7 +88,8 @@ test('Community discussions on PostgreSQL', async (t) => {
     ])
       await call('challenges', a, 'POST', { ...input, ...bad }, 400)
     await call('challenges?page=1.5', '', 'GET', undefined, 400)
-    const post = await create(input)
+    const post = await create({ ...input, categoryIds: [categoryId, categories.find(c => c.slug === 'community-resilience').id] })
+    assert.equal(post.categories.length, 2)
     assert.equal(post.author.id, owner.id)
     path = 'challenges/' + post.id
     other =
@@ -100,6 +101,18 @@ test('Community discussions on PostgreSQL', async (t) => {
           categoryId: categories.find((c) => c.slug === 'food-systems').id,
         })
       ).id
+    for (const action of ['view', 'saved']) {
+      await call(path + '/' + action, '', 'PUT', undefined, 401)
+      await Promise.all([1, 2].map(() => call(path + '/' + action, a, 'PUT')))
+    }
+    assert.equal((await call(path))._count.challengeViews, 1)
+    assert.equal((await call('challenges?sort=views&limit=1'))[0].id, post.id)
+    assert.equal((await call('challenges?sort=views&limit=1&page=2'))[0].id, other.split('/')[1])
+    assert.deepEqual((await call('challenges/saved', a)).map(row => row.id), [post.id])
+    await call(path + '/saved', a, 'DELETE')
+    assert.deepEqual(await call('challenges/saved', a), [])
+    for (const sort of ['latest','oldest','votes','comments','fewest','active','views'])
+      assert.equal((await call('challenges?category=community-resilience&limit=1&sort=' + sort))[0].id, post.id)
     assert.equal((await call('challenges?category=environment'))[0].id, post.id)
     assert.equal((await call('challenges?q=shelters')).length, 1)
     assert.equal((await call(path)).body, input.body)
@@ -108,6 +121,12 @@ test('Community discussions on PostgreSQL', async (t) => {
     await call(path, a, 'PATCH', {}, 400)
     await call(path, a, 'PATCH', { title: 'Build me a business website' }, 400)
     await call(path, a, 'PATCH', { categoryId: 'missing' }, 400)
+    await call(path, a, 'PATCH', { categoryNames: ['  '] }, 400)
+    const edited = await call(path, a, 'PATCH', { categoryNames: ['Clean Water', ' clean  WATER ', 'environment'] })
+    assert.equal(edited.categories.length, 2)
+    const custom = edited.categories.find(c => c.name === 'Clean Water')
+    assert.equal((await call('challenges?category=' + custom.slug + '&sort=views&q=drains'))[0].id, post.id)
+    assert.equal((await call('categories/challenges')).filter(c => c.name === 'Clean Water').length, 1)
     await call(path, a, 'PATCH', { categoryId: categories.find((c) => c.slug === 'community-resilience').id })
     assert.equal((await call('challenges?category=environment')).length, 0)
   })

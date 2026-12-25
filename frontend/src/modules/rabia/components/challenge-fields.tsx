@@ -1,3 +1,4 @@
+import { CategoryPicker } from '@/components/category-picker'
 import useSWR from 'swr'
 import { listChallengeCategories } from '../services/challenges'
 import type { ChallengeSummary } from '../types'
@@ -17,27 +18,10 @@ export function ChallengeFields({ challenge, busy }: { challenge?: ChallengeSumm
           placeholder="How can neighbourhoods get earlier flood warnings?"
         />
       </label>
-      <label>
-        Category
-        <select
-          key={data ? 'ready' : 'loading'}
-          name="categoryId"
-          required
-          defaultValue={challenge?.category.id ?? ''}
-        >
-          <option value="" disabled>
-            {data ? 'Select a category' : 'Loading categories…'}
-          </option>
-          {data?.data.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {(error || data?.data.length === 0) && (
+      <CategoryPicker options={data?.data} initial={challenge} disabled={busy} />
+      {error && (
         <p role="alert">
-          Categories unavailable.{' '}
+          Suggestions unavailable. You can still add categories by name.{' '}
           <button type="button" className="link-button" onClick={() => mutate()}>
             Retry
           </button>
@@ -55,7 +39,7 @@ export function ChallengeFields({ challenge, busy }: { challenge?: ChallengeSumm
           placeholder="Who is affected? Where do existing solutions fall short? What could students investigate?"
         />
       </label>
-      <button className="button button-primary" aria-busy={busy} disabled={busy || !data?.data.length}>
+      <button className="button button-primary" aria-busy={busy} disabled={busy}>
         {busy ? 'Saving…' : challenge ? 'Save changes' : 'Publish discussion'}
       </button>
     </>

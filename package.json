@@ -4,8 +4,8 @@
   "private": true,
   "packageManager": "pnpm@12.3.4",
   "scripts": {
-    "dev": "next dev frontend",
-    "build": "next build frontend",
+    "dev": "next dev frontend --webpack",
+    "build": "next build frontend --webpack",
     "start": "next start frontend",
     "dev:api": "pnpm --dir backend dev",
     "build:api": "pnpm --dir backend build"

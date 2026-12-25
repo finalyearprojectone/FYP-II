@@ -7,7 +7,7 @@ const challengeCategories = [
 ] as const
 
 export async function seedChallengeCategories() {
-  await Promise.all(
+  await prisma.$transaction(
     challengeCategories.map(([name, slug]) =>
       prisma.challengeCategory.upsert({ where: { slug }, create: { name, slug }, update: { name } }),
     ),
@@ -15,5 +15,7 @@ export async function seedChallengeCategories() {
 }
 
 export async function seedCategories() {
-  await Promise.all([seedProjectCategories(), seedChallengeCategories()])
+  // Avoid opening a separate PostgreSQL connection for every seed on cold starts.
+  await seedProjectCategories()
+  await seedChallengeCategories()
 }

@@ -1,4 +1,5 @@
 const nextConfig = {
+  experimental: { cpus: 1, webpackMemoryOptimizations: true },
   devIndicators: false,
   async headers() {
     return [{

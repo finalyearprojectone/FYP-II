@@ -16,7 +16,7 @@ import { adminRoutes } from './modules/fatima/routes/admin.routes.js'
 import { reportRoutes } from './modules/fatima/routes/reports.routes.js'
 import { categoryRoutes } from './modules/shared/routes/categories.routes.js'
 import { seedCategories } from './database/seed-categories.js'
-import { connectDatabase, startupFailure } from './database/startup.js'
+import { connectDatabase, migrateLocalDatabase, startupFailure } from './database/startup.js'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
 
@@ -91,7 +91,7 @@ app.use('/api/conversations', conversationRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/reports', reportRoutes)
 app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint not found.' } }))
-app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof ZodError)
     return res.status(400).json({
       error: {
@@ -130,7 +130,7 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
         code: 'MARKETPLACE_UNAVAILABLE',
         message: 'Project submission is temporarily unavailable. Please try again later.',
       } })
-  } else if (status >= 500) console.error('[api] Request failed')
+  } else if (status >= 500) console.error('[api] Request failed', req.method, req.route?.path ?? req.baseUrl, typeof code === 'string' && /^P\d{4}$/.test(code) ? code : 'unknown')
   return res.status(status).json({
     error: {
       code: 'REQUEST_FAILED',
@@ -157,6 +157,8 @@ async function start() {
   if (!process.env.DATABASE_URL?.trim()) throw Error('Missing URL')
   stage = 'PostgreSQL connection'
   await connectDatabase()
+  stage = 'local Prisma migrations'
+  migrateLocalDatabase()
   stage = 'category initialization (seedCategories)'
   await seedCategories()
   categorySeed = Promise.resolve()

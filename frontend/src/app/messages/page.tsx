@@ -3,7 +3,7 @@ import { InboxSkeleton, ThreadSkeleton, WaitStatus } from '@/components/loading'
 
 import { VoiceControls } from '@/modules/fatima/components/voice-controls'
 import './chat.css'
-import { MessagesSquare, Send, X } from 'lucide-react'
+import { Check, CheckCheck, MessagesSquare, Reply, Send, X } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
@@ -19,7 +19,19 @@ type Conversation = {
   members: Member[]
   messages: { body: string; createdAt: string; senderId: string }[]
 }
-type Message = { voice?: { messageId: string } | null; id: string; body: string; createdAt: string; senderId: string; sender: Member }
+type Message = { seenAt?: string | null; replyTo?: Pick<Message, "id" | "body" | "sender"> | null; voice?: { messageId: string } | null; id: string; body: string; createdAt: string; senderId: string; sender: Member }
+function Quote({ message }: { message: Pick<Message, 'sender' | 'body'> }) {
+  return <span className="chat-quote">
+    <strong>{message.sender.name}</strong>
+    <span>{message.body.slice(0, 160)}{message.body.length > 160 ? '…' : ''}</span>
+  </span>
+}
+
+function threadPath(id: string, page: number, before?: string) {
+  return '/conversations/' + encodeURIComponent(id) + '?page=' + page +
+    (before ? '&before=' + encodeURIComponent(before) : '')
+}
+
 type ConversationDetail = Omit<Conversation, 'messages'> & { messages: Message[] }
 
 // Mobile browsers can resize or pan the visual viewport without changing 100dvh.
@@ -133,8 +145,7 @@ function Inbox() {
   useEffect(() => {
     if (!selectedId && activeConversationId) setSelectedId(activeConversationId)
   }, [activeConversationId, selectedId])
-  const path = '/conversations/' + encodeURIComponent(activeConversationId) + '?page=' + page +
-    (before ? '&before=' + encodeURIComponent(before) : '')
+  const path = threadPath(activeConversationId, page, before)
   type Thread = { data: ConversationDetail; pagination: { page: number; hasMore: boolean } }
   const {
     data: thread,
@@ -150,11 +161,99 @@ function Inbox() {
   )
   const selected = currentUser && !identityError && !threadError && !inboxError && thread?.data.id === activeConversationId
     ? thread.data : undefined
+  const [reply, setReply] = useState<Message>()
+  useEffect(() => setReply(undefined), [activeConversationId])
+  useEffect(() => {
+    if (!selected || !currentUser) return
+    const unseen = new Set(selected.messages.filter(row => !row.seenAt && row.senderId !== currentUser.data.user.id).map(row => row.id))
+    const visible = new Set<string>()
+    function acknowledge() {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return
+      const ids = [...visible].filter(id => unseen.delete(id))
+      if (ids.length) void apiRequest('/conversations/' + encodeURIComponent(activeConversationId) + '/seen', {
+        method: 'POST', body: JSON.stringify({ ids }),
+      }).catch(() => ids.forEach(id => unseen.add(id)))
+    }
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target.id)
+        else visible.delete(entry.target.id)
+      }
+      acknowledge()
+    })
+    unseen.forEach(id => {
+      const node = document.getElementById(id)
+      if (node) observer.observe(node)
+    })
+    document.addEventListener('visibilitychange', acknowledge)
+    window.addEventListener('focus', acknowledge)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', acknowledge)
+      window.removeEventListener('focus', acknowledge)
+    }
+  }, [selected, currentUser, activeConversationId])
   const recipient = selected?.members.find((member) => member.id !== currentUser?.data.user.id)
   const { history, rememberPosition, jumpToLatest } = useHistoryScroll(
     activeConversationId + ':' + thread?.pagination.page, selected?.messages,
   )
+  const lookup = useRef<AbortController | null>(null)
+  const [locating, setLocating] = useState(false)
+  const [target, setTarget] = useState<string>()
+  useEffect(() => () => lookup.current?.abort(), [path])
+
+  useLayoutEffect(() => {
+    if (!target) return
+    const list = history.current
+    const original = document.getElementById(target)
+    if (!list || !original || !list.contains(original)) return
+    setTarget(undefined)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    requestAnimationFrame(() => {
+      if (!original.isConnected) return
+      original.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' })
+      const ring = '0 0 0 3px var(--accent), 0 0 0 7px var(--accent-soft)'
+      original.animate([{ boxShadow: ring }, { boxShadow: ring, offset: 0.7 }, { boxShadow: 'none' }],
+        { duration: reduced ? 900 : 1800 })
+    })
+  }, [target, selected, history])
+
+  async function showOriginal(id: string) {
+    if (!selected || !thread || loadingThread || locating) return
+    setErrorMessage('')
+    if (selected.messages.some(row => row.id === id)) return setTarget(id)
+    const controller = new AbortController()
+    lookup.current = controller
+    setLocating(true)
+    try {
+      // Traverse the existing stable history cursors without rendering (or marking
+      // as read) intermediate pages. Keep the return path for Newer messages.
+      const older = [...cursors]
+      let result = thread
+      while (result.pagination.hasMore && result.data.messages.length) {
+        const cursor = result.data.messages[0].id
+        if (older.includes(cursor)) break
+        older.push(cursor)
+        const key = threadPath(selected.id, older.length + 1, cursor)
+        result = await apiRequest<Thread>(key, { signal: controller.signal })
+        if (controller.signal.aborted) return
+        if (result.data.messages.some(row => row.id === id)) {
+          await globalMutate(key, result, { revalidate: false })
+          if (controller.signal.aborted) return
+          setCursors(older)
+          setTarget(id)
+          return
+        }
+      }
+      setErrorMessage('The original message is no longer available.')
+    } catch {
+      if (!controller.signal.aborted) setErrorMessage('Could not load the original message. Try again.')
+    } finally {
+      setLocating(false)
+    }
+  }
   async function refresh() {
+    lookup.current?.abort()
     jumpToLatest()
     setCursors([])
     await Promise.all([
@@ -163,6 +262,8 @@ function Inbox() {
     ])
   }
   function selectConversation(id: string) {
+    lookup.current?.abort()
+    setTarget(undefined)
     setShowContacts(false)
     if (id === activeConversationId && page === 1) {
       if (threadError) void mutateThread()
@@ -184,9 +285,10 @@ function Inbox() {
     try {
       await apiRequest(`/conversations/${encodeURIComponent(activeConversationId)}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ body }),
+        body: JSON.stringify({ body, replyToId: reply?.id }),
       })
       setBody('')
+      setReply(undefined)
       await refresh()
     } catch (failure) {
       setErrorMessage(failure instanceof Error ? failure.message : 'Message could not be sent.')
@@ -256,7 +358,6 @@ function Inbox() {
                       {conversation.messages[0] && (
                         <small>{new Date(conversation.messages[0].createdAt).toLocaleString()}</small>
                       )}
-                      <span>{conversation.messages[0]?.body ?? 'Start a conversation'}</span>
                     </button>
                   )
                 })}
@@ -299,11 +400,26 @@ function Inbox() {
                       return <Fragment key={message.id}>
                         {(!i || date.toDateString() !== new Date(rows[i-1].createdAt).toDateString()) &&
                           <time className="chat-day" dateTime={message.createdAt}>{date.toLocaleDateString(undefined, { dateStyle: 'medium' })}</time>}
-                        <article aria-label={own ? 'You' : message.sender.name} className={'message-bubble' + (own ? ' own' : '')}>
-                          {message.voice ? <audio controls preload="none" aria-label="Voice message"
-                            src={'/api/proxy/conversations/'+encodeURIComponent(selected.id)+'/voice/'+encodeURIComponent(message.id)} /> :
-                            <p>{message.body}</p>}
-                          <time dateTime={message.createdAt}>{date.toLocaleTimeString(undefined, {hour:'2-digit',minute:'2-digit'})}</time>
+                        <article id={message.id} aria-label={own ? 'You' : message.sender.name} className={'message-bubble' + (own ? ' own' : '')}>
+                          {message.replyTo && (
+                            <button type="button" className="chat-jump" disabled={loadingThread || locating}
+                              onClick={() => showOriginal(message.replyTo!.id)}>
+                              <Quote message={message.replyTo} />
+                            </button>
+                          )}
+                          <div className="chat-content">
+                            {message.voice ? <audio controls preload="none" aria-label="Voice message"
+                              src={'/api/proxy/conversations/'+encodeURIComponent(selected.id)+'/voice/'+encodeURIComponent(message.id)} /> :
+                              <p>{message.body}</p>}
+                            <time dateTime={message.createdAt}>
+                              {date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                              {own && (message.seenAt
+                                ? <CheckCheck size={15} aria-label="Seen" />
+                                : <Check size={15} aria-label="Sent" />)}
+                            </time>
+                          </div>
+                          <button type="button" className="chat-reply" aria-label="Reply" title="Reply" disabled={sending || voiceBusy}
+                            onClick={() => { setReply(message); document.getElementById('message-body')?.focus() }}><Reply size={16} /></button>
                         </article>
                       </Fragment>
                     })}
@@ -313,34 +429,40 @@ function Inbox() {
                       </button>
                     )}
                   </div>
-                    <form className="message-compose" data-voice={voiceBusy} onSubmit={sendMessage}>
-                      <label className="sr-only" htmlFor="message-body">
-                        Write a message
-                      </label>
-                      <textarea
-                        id="message-body"
-                        className="form-control"
-                        minLength={1}
-                        maxLength={5000}
-                        required
-                        rows={2}
-                        readOnly={sending || voiceBusy}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                            e.preventDefault()
-                            if (!e.repeat && body.trim()) e.currentTarget.form?.requestSubmit()
-                          }
-                        }}
-                        value={body}
-                        onChange={(event) => setBody(event.target.value)}
-                        placeholder="Write a message…"
-                      />
-                      <VoiceControls key={selected.id} thread={selected.id} busy={setVoiceBusy} error={setErrorMessage}
-                        disabled={sending} refresh={refresh} dictate={text => setBody(old => (old ? old + ' ' : '') + text)} />
-                      <button type="submit" className="button button-primary" aria-label={sending ? "Sending message" : "Send text"} aria-busy={sending} disabled={voiceBusy || sending || !body.trim() || body.length > 5000}>
-                        <Send /> <span>Send</span>
-                      </button>
-                    </form>
+                  {locating && <span role="status">Finding original message…</span>}
+                  {reply && <div className="chat-draft" role="status">
+                    <Quote message={reply} />
+                    <button type="button" disabled={voiceBusy || sending} aria-label="Cancel reply"
+                      onClick={() => setReply(undefined)}><X size={17} /></button>
+                  </div>}
+                  <form className="message-compose" data-voice={voiceBusy} onSubmit={sendMessage}>
+                    <label className="sr-only" htmlFor="message-body">
+                      Write a message
+                    </label>
+                    <textarea
+                      id="message-body"
+                      className="form-control"
+                      minLength={1}
+                      maxLength={5000}
+                      required
+                      rows={2}
+                      readOnly={sending || voiceBusy}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                          e.preventDefault()
+                          if (!e.repeat && body.trim()) e.currentTarget.form?.requestSubmit()
+                        }
+                      }}
+                      value={body}
+                      onChange={(event) => setBody(event.target.value)}
+                      placeholder="Write a message…"
+                    />
+                    <VoiceControls key={selected.id} thread={selected.id} replyToId={reply?.id} sent={() => setReply(undefined)} busy={setVoiceBusy} error={setErrorMessage}
+                      disabled={sending} refresh={refresh} dictate={text => setBody(old => (old ? old + ' ' : '') + text)} />
+                    <button type="submit" className="button button-primary" aria-label={sending ? "Sending message" : "Send text"} aria-busy={sending} disabled={voiceBusy || sending || !body.trim() || body.length > 5000}>
+                      <Send /> <span>Send</span>
+                    </button>
+                  </form>
                   {body.length > 5000 && <p role="alert">Shorten the message to 5,000 characters.</p>}
                   {errorMessage && (
                     <p className="form-error" role="alert">

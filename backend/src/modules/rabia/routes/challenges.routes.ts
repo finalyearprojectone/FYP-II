@@ -1,3 +1,4 @@
+import { hasCategory, resolveCategories } from '../../shared/categories.js'
 import { notify } from '../../fatima/services/notifications.service.js'
 import { Router } from 'express'
 import {
@@ -18,6 +19,30 @@ import { asyncHandler } from '../../../shared/async-handler.js'
 
 export const challengeRoutes = Router()
 challengeRoutes.get('/', asyncHandler(listChallenges))
+
+challengeRoutes.get('/saved', requireAuth, asyncHandler(async (req, res) => {
+  const rows = await prisma.challengeBookmark.findMany({
+    where: { userId: req.user!.id, challenge: { hidden: false } },
+    include: { challenge: { include: challengeRelations } },
+    orderBy: [{ createdAt: 'desc' }, { challengeId: 'desc' }],
+  })
+  res.set('Cache-Control', 'private, no-store').json({ data: rows.map(row => row.challenge) })
+}))
+
+challengeRoutes.put('/:id/:action', requireAuth, asyncHandler(async (req, res, next) => {
+  const action = req.params.action
+  if (action !== 'view' && action !== 'saved') return next()
+  const data = { challengeId: String(req.params.id), userId: req.user!.id }
+  await prisma.challenge.findUniqueOrThrow({ where: { id: data.challengeId, hidden: false }, select: { id: true } })
+  if (action === 'view') await prisma.challengeView.createMany({ data: [data], skipDuplicates: true })
+  else await prisma.challengeBookmark.createMany({ data: [data], skipDuplicates: true })
+  res.json({ data: true })
+}))
+
+challengeRoutes.delete('/:id/saved', requireAuth, asyncHandler(async (req, res) => {
+  await prisma.challengeBookmark.deleteMany({ where: { challengeId: String(req.params.id), userId: req.user!.id } })
+  res.json({ data: true })
+}))
 
 challengeRoutes.get('/:id/stream', asyncHandler(async (req, res) => {
   const id = String(req.params.id)
@@ -58,15 +83,10 @@ challengeRoutes.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const input = challengeInput.parse(req.body)
-    if (
-      !(await prisma.challengeCategory.findUnique({ where: { id: input.categoryId }, select: { id: true } }))
-    )
-      return res
-        .status(400)
-        .json({ error: { code: 'INVALID_CATEGORY', message: 'Choose a valid challenge category.' } })
     const challenge = await prisma.$transaction(async tx => {
+      const connect = await resolveCategories(tx, 'challenge', input)
       const post = await tx.challenge.create({
-        data: { ...input, authorId: req.user!.id }, include: challengeRelations,
+        data: { title: input.title, body: input.body, categoryId: connect[0].id, categories: { connect }, authorId: req.user!.id }, include: challengeRelations,
       })
       await notify(tx, { kind: 'discussion', event: post.id, to: 'all',
         title: 'New community challenge · ' + post.title, href: '/challenges/' + post.id })
@@ -132,15 +152,14 @@ challengeRoutes.patch(
       return res
         .status(403)
         .json({ error: { code: 'FORBIDDEN', message: 'You do not own this discussion.' } })
-    if (
-      input.categoryId &&
-      !(await prisma.challengeCategory.findUnique({ where: { id: input.categoryId }, select: { id: true } }))
-    )
-      return res
-        .status(400)
-        .json({ error: { code: 'INVALID_CATEGORY', message: 'Choose a valid challenge category.' } })
     const challenge = await prisma.$transaction(async tx => {
-      const post = await tx.challenge.update({ where: { id, hidden: false }, data: input, include: challengeRelations })
+      const selected = hasCategory(input) ? await resolveCategories(tx, 'challenge', input) : undefined
+      const post = await tx.challenge.update({
+        where: { id, hidden: false },
+        data: { title: input.title, body: input.body,
+          ...(selected && { categoryId: selected[0].id, categories: { set: selected } }) },
+        include: challengeRelations,
+      })
       if (post.authorId !== req.user!.id)
         await notify(tx, { kind: 'moderation', event: 'edit:' + id + post.updatedAt.toISOString(),
           to: [post.authorId], title: 'A moderator edited your discussion · ' + post.title, href: '/challenges/' + id })

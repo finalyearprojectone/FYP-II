@@ -1,3 +1,4 @@
+import { categoryNames, hasCategory } from '../../shared/categories.js'
 import { z } from 'zod'
 
 const link = z
@@ -38,7 +39,9 @@ export const projectInput = z
       .min(40)
       .max(12000)
       .regex(/^[^\0]*$/),
-    categoryId: line(128),
+    categoryId: line(128).optional(),
+    categoryNames,
+    categoryIds: z.array(line(128)).min(1).max(100).optional(),
     features: z.array(line(200)).max(20).default([]),
     techStack: z
       .array(line(40))
@@ -55,6 +58,7 @@ export const projectInput = z
     share: z.record(line(128), z.boolean()).default({}),
   })
   .strict()
+  .refine(hasCategory, 'Select at least one category.')
 
 export const filters = z
   .object({

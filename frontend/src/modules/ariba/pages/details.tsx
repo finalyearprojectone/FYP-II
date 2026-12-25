@@ -1,4 +1,5 @@
 'use client'
+import { projectPrice } from '@/modules/ariba/price'
 import { PanelSkeleton } from '@/components/loading'
 
 import { Avatar } from '@/components/avatar'
@@ -101,7 +102,7 @@ function Detail() {
         )}
         {project && (
           <>
-            <span className="section-kicker">{project.category.name} · Student project</span>
+            <span className="section-kicker">{project.categories?.map(tag => tag.name).join(' · ') || project.category.name} · Student project</span>
             <h1>{project.title}</h1>
             <p className="section-intro">{project.summary}</p>
             {project.coverUrl && (
@@ -209,7 +210,7 @@ function Detail() {
                 </h2>
                 {project.owner.bio && <p className="muted-copy">{project.owner.bio}</p>}
                 {project.expectedPrice && (
-                  <p className="price-note">Expected price · {project.expectedPrice}</p>
+                  <p className="price-note">Expected price · {projectPrice(project.expectedPrice)}</p>
                 )}
                 {own ? (
                   <>

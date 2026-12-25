@@ -623,7 +623,7 @@ input:read-only {
     font-size: 14px;
   }
 }
-@media (max-width: 1020px) {
+@media (max-width: 1200px) {
   .nav-links,
   .desktop-signout {
     display: none;
@@ -646,6 +646,8 @@ input:read-only {
     padding: 12px;
     text-align: left;
   }
+}
+@media (max-width: 1020px) {
   .listing-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

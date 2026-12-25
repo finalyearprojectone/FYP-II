@@ -14,6 +14,8 @@ type Recognition = {
 }
 
 type Props = {
+  replyToId?: string
+  sent: () => void
   thread: string
   dictate: (text: string) => void
   refresh: () => Promise<void>
@@ -31,7 +33,7 @@ async function samples(blob: Blob) {
   return new Blob([pcm.buffer], { type: 'audio/pcm' })
 }
 
-export function VoiceControls({ thread, dictate, refresh, busy, error, disabled }: Props) {
+export function VoiceControls({ thread, replyToId, sent, dictate, refresh, busy, error, disabled }: Props) {
   const [mode, setMode] = useState('idle')
   const [seconds, setSeconds] = useState(0)
   const [draft, setDraft] = useState('')
@@ -44,6 +46,8 @@ export function VoiceControls({ thread, dictate, refresh, busy, error, disabled 
   }, [active])
   const [clip, setClip] = useState<Blob>()
   const [preview, setPreview] = useState('')
+  const requestId = useRef("")
+  const uploading = useRef(false)
   const recorder = useRef<MediaRecorder | null>(null)
   const speech = useRef<Recognition | null>(null)
   const alive = useRef(false)
@@ -126,6 +130,7 @@ export function VoiceControls({ thread, dictate, refresh, busy, error, disabled 
           finish()
           return error('No audio captured. Please record again.')
         }
+        requestId.current = crypto.randomUUID()
         setClip(blob)
         setMode('preview')
       }
@@ -142,20 +147,33 @@ export function VoiceControls({ thread, dictate, refresh, busy, error, disabled 
   }
 
   async function send() {
-    if (!clip || mode !== 'preview') return
+    if (!clip || mode !== 'preview' || uploading.current) return
+    uploading.current = true
     setMode('sending')
     error('')
     try {
-      const form = new FormData()
-      form.append('audio', await samples(clip), 'voice.pcm')
-      const response = await fetch('/api/proxy/conversations/' + encodeURIComponent(thread) + '/voice', {
-        method: 'POST', body: form,
-      })
-      if (!response.ok) throw Error()
+      const pcm = await samples(clip)
+      if (!pcm.size) throw Error('No samples')
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const form = new FormData()
+        form.append('requestId', requestId.current)
+        if (replyToId) form.append('replyToId', replyToId)
+        form.append('audio', pcm, 'voice.pcm')
+        const response = await fetch('/api/proxy/conversations/' + encodeURIComponent(thread) + '/voice', {
+          method: 'POST', body: form, signal: AbortSignal.timeout(30000),
+        }).catch(() => null)
+        if (response?.ok) break
+        if (attempt === 2 || (response && response.status < 500 && response.status !== 408)) throw Error()
+        await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)))
+        if (!alive.current) return
+      }
     } catch {
       setMode('preview')
       return error('Could not send recording. Retry or discard the clip.')
+    } finally {
+      uploading.current = false
     }
+    sent()
     finish()
     await refresh()
   }
@@ -165,7 +183,7 @@ export function VoiceControls({ thread, dictate, refresh, busy, error, disabled 
     <button type="button" className="icon-button" aria-label="Record voice message" title="Record up to 60 seconds" disabled={disabled} onClick={record}><Mic /></button>
   </>
   if (clip) return <>
-    <audio controls src={preview || undefined} aria-label="Recording preview" />
+    {mode === 'sending' ? <span role="status">Sending…</span> : <audio controls src={preview || undefined} aria-label="Recording preview" />}
     <button type="button" className="icon-button" aria-label="Discard recording" disabled={mode === 'sending'} onClick={finish}><Trash2 /></button>
     <button type="button" className="icon-button" aria-label="Send recording" disabled={mode === 'sending'} onClick={send}><Send /></button>
   </>

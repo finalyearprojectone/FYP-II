@@ -78,6 +78,8 @@ model RevokedSession {
 }
 
 model User {
+  challengeBookmarks ChallengeBookmark[]
+  challengeViews ChallengeView[]
   projectUploadParts ProjectUploadPart[]
   revokedSessions   RevokedSession[]
   photo             ProfilePhoto?
@@ -109,6 +111,7 @@ model User {
 }
 
 model ProjectCategory {
+  tagged Project[] @relation("ProjectTags")
   id       String    @id @default(cuid())
   name     String    @unique
   slug     String    @unique
@@ -116,6 +119,7 @@ model ProjectCategory {
 }
 
 model Project {
+  categories ProjectCategory[] @relation("ProjectTags")
   features String[] @default([])
   videoUrl String?
   confirmedAt DateTime?
@@ -164,6 +168,7 @@ model ProjectDocument {
 }
 
 model ChallengeCategory {
+  tagged Challenge[] @relation("ChallengeTags")
   id         String      @id @default(cuid())
   name       String      @unique
   slug       String      @unique
@@ -171,6 +176,9 @@ model ChallengeCategory {
 }
 
 model Challenge {
+  challengeBookmarks ChallengeBookmark[]
+  challengeViews ChallengeView[]
+  categories ChallengeCategory[] @relation("ChallengeTags")
   hidden     Boolean           @default(false)
   id         String            @id @default(cuid())
   authorId   String
@@ -245,6 +253,12 @@ model Conversation {
 }
 
 model Message {
+  requestId String?
+  seenAt DateTime?
+  replyToId String?
+  replyTo Message? @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies Message[] @relation("Replies")
+  @@unique([conversationId, senderId, requestId])
   voice          VoiceClip?
   id             String       @id @default(cuid())
   conversationId String
@@ -364,4 +378,24 @@ model ProjectUploadPart {
   expiresAt DateTime
   @@id([ownerId, slot])
   @@index([expiresAt])
+}
+
+model ChallengeView {
+  challengeId String
+  userId String
+  createdAt DateTime @default(now())
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([challengeId, userId])
+  @@index([userId, createdAt])
+}
+
+model ChallengeBookmark {
+  challengeId String
+  userId String
+  createdAt DateTime @default(now())
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([challengeId, userId])
+  @@index([userId, createdAt])
 }

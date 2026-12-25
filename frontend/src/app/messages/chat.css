@@ -82,8 +82,8 @@ body:has(.inbox-page) .topbar { flex: none; }
 .message-layout .message-list {
   flex: 1 1 0;
   overflow-anchor: none;
-  gap: 6px;
-  padding: 14px;
+  gap: 5px;
+  padding: 12px;
   border-radius: 16px;
   background:radial-gradient(circle, var(--line) 1px, transparent 1.2px) 0 0/18px 18px, var(--accent-soft);
 }
@@ -91,12 +91,91 @@ body:has(.inbox-page) .topbar { flex: none; }
 .message-list:focus-visible { outline-offset: -3px; }
 .message-list .link-button { align-self: center; background: var(--card); padding: 9px 16px; border-radius: 20px; }
 .message-list .empty-state { margin: auto; width: 100%; }
-.message-list .chat-day { align-self:center; background:var(--card); color:var(--muted); padding:5px 14px; border-radius:18px; font-size:.78rem; margin:10px auto; }
-.message-list .message-bubble { width:fit-content; max-width:86%; margin:0; align-self:flex-start; background:var(--card); border-radius:5px 18px 18px; padding:10px 15px 6px; box-shadow:0 3px 9px #15123c0d; }
-.message-list .message-bubble.own { align-self:flex-end; background:var(--action); color:white; border-radius:18px 5px 18px 18px; }
-.message-list .message-bubble p { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; color:inherit; }
-.message-list .message-bubble time { display:block; font-size:12px; text-align:right; margin-top:4px; font-variant-numeric:tabular-nums; }
-.message-list .message-bubble.own time { color:white; }
+.message-list .chat-day { align-self:center; background:var(--card); color:var(--muted); padding:5px 14px; border-radius:18px; font-size:.78rem; margin:5px auto; }
+.message-list .message-bubble {
+  position: relative;
+  align-self: flex-start;
+  width: fit-content;
+  max-width: min(76%, 34rem);
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 4px 14px 14px;
+  background: var(--card);
+  box-shadow: 0 1px 3px #15123c12;
+}
+.message-list .message-bubble.own {
+  align-self: flex-end;
+  background: var(--action);
+  color: white;
+  border-radius: 14px 4px 14px 14px;
+}
+.chat-content { display: flex; flex-wrap: wrap; align-items: end; gap: 2px 9px; }
+.message-list .message-bubble p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  color: inherit;
+}
+.message-list .message-bubble time {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: auto;
+  gap: 3px;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.message-list .message-bubble.own time { color: #ffffffe0; }
+.chat-content time [aria-label="Seen"] { color: #9ff4ff; }
+.message-bubble .chat-reply, .chat-draft button {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  padding: 0;
+}
+.message-bubble .chat-reply { position: absolute; top: 50%; transform: translateY(-50%); left: calc(100% + 3px); }
+.message-bubble.own .chat-reply { left: auto; right: calc(100% + 3px); }
+.message-bubble .chat-reply:hover, .chat-draft button:hover { background: var(--card); color: var(--accent); }
+.chat-jump {
+  display: block;
+  width: 100%;
+  max-width: min(22rem, 100%);
+  padding: 0;
+  margin: 0 0 4px;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+.chat-quote {
+  display: grid;
+  min-width: 0;
+  padding: 4px 8px;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.chat-quote > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-quote strong { color: var(--accent); font-size: 12px; }
+.own .chat-quote { background: #0002; border-color: #a4efff; }
+.own .chat-quote strong { color: #c6f5ff; }
+.chat-jump:hover { box-shadow: 0 0 0 1px currentColor; }
+.chat-draft { display: flex; align-items: center; flex: none; gap: 6px; margin-bottom: -4px; }
+.chat-draft .chat-quote { flex: 1; }
 .message-layout .thread-head > button { flex: none; }
 .message-layout .conversation-item { border: 1px solid transparent; }
 .message-layout .conversation-item.selected { border-color:color-mix(in srgb,var(--accent) 34%,var(--line)); }
@@ -171,7 +250,7 @@ body:has(.inbox-page) .topbar { flex: none; }
   .message-layout[data-contacts=true] { grid-template-rows: minmax(0, 32%) minmax(0,1fr); }
   .message-layout .conversation-list { padding: 6px; border-right: 0; border-bottom: 1px solid var(--line); }
   .message-layout .message-list { padding: 8px; }
-  .message-list .message-bubble { max-width: 96%; }
+  .message-list .message-bubble { max-width: calc(100% - 36px); }
   .message-layout .message-thread { gap: 9px; }
   .message-layout .message-compose > button { width: 40px; height: 40px; }
   .message-layout .message-compose button[type=submit] span { display: none; }

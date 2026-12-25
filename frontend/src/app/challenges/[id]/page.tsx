@@ -1,4 +1,5 @@
 'use client'
+import { SaveChallenge } from '@/modules/rabia/components/challenge-card'
 import { WaitStatus } from '@/components/loading'
 import { PanelSkeleton } from '@/components/loading'
 
@@ -44,6 +45,13 @@ export default function ChallengeDetailPage() {
     apiRequest<{ data: { voted: boolean; commentIds: string[] } }>(path + '/votes'),
   )
   const challenge = error ? undefined : data?.data
+  useEffect(() => {
+    if (!user || challenge?.id !== id) return
+    void apiRequest(path + '/view', { method: 'PUT' }).then(() => {
+      void mutate()
+      void invalidate(isChallengeFeed)
+    }).catch(() => {})
+  }, [user?.id, challenge?.id, id, path, mutate, invalidate])
   useEffect(() => {
     if (!id || !window.EventSource) return
     const stream = new EventSource('/api/proxy' + path + '/stream')
@@ -104,9 +112,10 @@ export default function ChallengeDetailPage() {
         body: JSON.stringify({
           title: form.get('title'),
           body: form.get('body'),
-          categoryId: form.get('categoryId'),
+          categoryNames: form.getAll('categoryName').map(String),
         }),
       })
+      void invalidate('/categories/challenges')
       setEditing(false)
       setNotice('Discussion updated.')
       await refresh()
@@ -198,7 +207,8 @@ export default function ChallengeDetailPage() {
         )}
         {challenge && (
           <>
-            <span className="section-kicker">{challenge.category.name} · Community challenge</span>
+            <SaveChallenge challenge={challenge} />
+            <span className="section-kicker">{challenge.categories?.map(tag => tag.name).join(' · ') || challenge.category.name} · Community challenge</span>
             <h1>{challenge.title}</h1>
             <p className="muted-copy person">
               <Avatar user={challenge.author} />

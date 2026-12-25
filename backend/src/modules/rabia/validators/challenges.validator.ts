@@ -1,3 +1,4 @@
+import { categoryNames, hasCategory } from '../../shared/categories.js'
 import { z } from 'zod'
 
 const identifier = z
@@ -23,15 +24,18 @@ const problemText = (min: number, max: number) =>
     'Describe a community problem and its impact instead of requesting a software contractor.',
   )
 
-export const challengeInput = z
+const challengeFields = z
   .object({
     title: problemText(12, 140),
     body: problemText(80, 12000),
-    categoryId: identifier,
+    categoryId: identifier.optional(),
+    categoryNames,
+    categoryIds: z.array(identifier).min(1).max(100).optional(),
   })
   .strict()
 
-export const challengeUpdate = challengeInput
+export const challengeInput = challengeFields.refine(hasCategory, 'Select at least one category.')
+export const challengeUpdate = challengeFields
   .partial()
   .refine((value) => Object.keys(value).length > 0, 'Provide a title, description or category.')
 
@@ -47,5 +51,6 @@ export const listInput = z.object({
     .max(100)
     .regex(/^[^\0]*$/)
     .optional(),
+  sort: z.enum(['latest','oldest','votes','comments','fewest','active','views']).default('latest'),
   category: identifier.optional(),
 })

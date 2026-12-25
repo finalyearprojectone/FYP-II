@@ -314,3 +314,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.mp-price { display: flex; align-items: center; gap: 10px; }
+.mp-price > span { font-weight: 650; color: var(--accent); font-size: 14px; }
+.mp-price input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }

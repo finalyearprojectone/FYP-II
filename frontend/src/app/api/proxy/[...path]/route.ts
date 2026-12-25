@@ -66,6 +66,26 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
   if (multipart && Number(request.headers.get('content-length')) > (listing ? 20 : 5) * 1024 * 1024 + (listing ? 131072 : 65536)) {
     return NextResponse.json({ error: { message: listing ? 'Choose up to 20 MB per submission.' : 'Image size must be 5 MB or less.' } }, { status: 413 })
   }
+  // Voice recordings fit in 1,920,000 bytes plus multipart headers. Forward a
+  // fixed-length body so the upstream never needs a chunked multipart stream.
+  const voice = multipart && path.length === 3 && path[0] === 'conversations' && path[2] === 'voice'
+  let recording: Uint8Array<ArrayBuffer> | undefined
+  if (voice && request.body) {
+    const reader = request.body.getReader()
+    const bytes = new Uint8Array(1920000 + 8192)
+    let offset = 0
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (offset + value.length > bytes.length) {
+        await reader.cancel()
+        return NextResponse.json({ error: { message: 'Send up to 60 seconds of audio.' } }, { status: 413 })
+      }
+      bytes.set(value, offset)
+      offset += value.length
+    }
+    recording = bytes.subarray(0, offset)
+  }
   const options: RequestInit & { duplex?: 'half' } = {
     ...(path.at(-1) === 'stream' ? { signal: request.signal } : {}),
     method: request.method,
@@ -74,9 +94,9 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
       request.method === 'GET' || request.method === 'HEAD'
         ? undefined
         : multipart
-          ? request.body
+          ? recording ?? request.body
           : await request.arrayBuffer(),
-    ...(multipart ? { duplex: 'half' as const } : {}),
+    ...(multipart && !recording ? { duplex: 'half' as const } : {}),
     cache: 'no-store',
   }
   const response = await fetch(upstream, options)

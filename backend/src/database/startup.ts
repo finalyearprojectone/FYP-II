@@ -18,6 +18,7 @@ const reasons: Record<string, string> = {
   P2022: 'A required column is missing. Check the configured schema and migration history.',
   EADDRINUSE: 'API_PORT is already in use.',
   EACCES: 'Permission denied.',
+  LOCAL_MIGRATION: 'Local schema upgrade failed. Check prisma migrate status before restarting.',
   LOCAL_DB: 'The local PostgreSQL launcher failed. Inspect node_modules/fatima-tools/log locally.',
 }
 
@@ -64,5 +65,24 @@ export async function connectDatabase() {
   } catch (error) {
     if (errorCode(error) !== 'P1001' || !startLocalDatabase()) throw error
     await prisma.$connect()
+  }
+}
+
+// The dev launcher may recover a stopped cluster. Apply tracked migrations
+// after connecting and before any seed, scheduled work or HTTP request.
+export function migrateLocalDatabase() {
+  if (!process.argv.includes('--local-db') || ![undefined, 'development'].includes(process.env.NODE_ENV)
+      || process.env.VERCEL || process.env.VERCEL_ENV) return
+  const url = new URL(process.env.DATABASE_URL!)
+  if (!['postgres:', 'postgresql:'].includes(url.protocol) ||
+      !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
+      [...url.searchParams.keys()].some(key => !['schema', 'connection_limit', 'pool_timeout', 'sslmode'].includes(key))) return
+  const root = resolve(fileURLToPath(new URL('.', import.meta.url)), '../..')
+  try {
+    execFileSync(process.execPath, [join(root, 'node_modules/prisma/build/index.js'), 'migrate', 'deploy',
+      '--schema', join(root, 'prisma/schema.prisma')], { cwd: root, windowsHide: true, stdio: 'pipe' })
+    console.info('[api] Local Prisma migrations up to date.')
+  } catch {
+    throw Object.assign(new Error(), { code: 'LOCAL_MIGRATION' })
   }
 }

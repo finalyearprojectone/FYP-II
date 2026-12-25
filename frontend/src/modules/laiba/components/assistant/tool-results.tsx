@@ -1,3 +1,4 @@
+import { projectPrice } from '@/modules/ariba/price'
 import Link from 'next/link'
 import { AlertCircle, ArrowUpRight, BookOpen, Gavel, Layers, Loader2, MessagesSquare, Search, Ticket } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -105,7 +106,7 @@ export function ProjectCards({ results, method }: { results: Recommendation[]; m
             </div>
           )}
           <div className="assistant-card-foot">
-            <span>{project.expectedPrice === null ? 'Price not listed' : `Expected price · ${amount(project.expectedPrice)}`}</span>
+            <span>{project.expectedPrice === null ? 'Price not listed' : `Expected price · ${projectPrice(project.expectedPrice)}`}</span>
             <SafeLink href={`/projects/${encodeURIComponent(project.id)}`} className="assistant-card-link">
               View <ArrowUpRight aria-hidden />
             </SafeLink>
@@ -139,7 +140,7 @@ function ProjectDetails({ output }: { output: ProjectDetailsOutput }) {
       <p>{project.summary}</p>
       <div className="assistant-card-foot">
         <span>
-          {project.expectedPrice === null ? 'Price not listed' : `Expected price · ${amount(project.expectedPrice)}`} · by {project.owner}
+          {project.expectedPrice === null ? 'Price not listed' : `Expected price · ${projectPrice(project.expectedPrice)}`} · by {project.owner}
         </span>
         <SafeLink href={project.path} className="assistant-card-link">
           View <ArrowUpRight aria-hidden />

@@ -220,7 +220,7 @@ svg {
   transform: scaleX(0);
   transition: transform 0.2s;
 }
-.nav-links a:is(:hover, [aria-current]):after {
+.nav-links a[aria-current]:after {
   transform: scaleX(1);
 }
 .text-button {

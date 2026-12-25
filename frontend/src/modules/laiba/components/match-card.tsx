@@ -1,11 +1,10 @@
+import { projectPrice } from '@/modules/ariba/price'
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { Avatar } from '@/components/avatar'
 import { Badge, Cover } from '@/components/discovery'
 import type { BudgetStatus, Recommendation } from '@/modules/laiba/types'
 import './recommendations.css'
-
-const price = (value: number | string) => Number(value).toLocaleString('en', { maximumFractionDigits: 2 })
 
 const BUDGET_LABELS: Record<BudgetStatus, string | null> = {
   within: 'Within budget',
@@ -50,7 +49,7 @@ export function MatchCard({ match }: { match: Recommendation }) {
       </div>
       <div className="match-price">
         <strong className="price-note">
-          {project.expectedPrice === null ? 'Price not listed' : `Expected price · ${price(project.expectedPrice)}`}
+          {project.expectedPrice === null ? 'Price not listed' : `Expected price · ${projectPrice(project.expectedPrice)}`}
         </strong>
         {budget && evidence.budget.status !== 'unknown' && (
           <span className="budget-fit" data-status={evidence.budget.status}>

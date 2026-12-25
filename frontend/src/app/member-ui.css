@@ -347,3 +347,28 @@ body:not(:has(.admin-frame)) {
   .shell .listing-card .bid-form .button, .shell.discovery .section-head .button { width: 100%; }
   .shell .listing-card .admin-actions .button { font-size: 12px; padding-inline: 9px; }
 }
+
+.shell .category-picker { min-width: 0; padding: 0; margin: 0; border: 0; grid-column: 1 / -1; }
+.shell .category-picker legend { font-weight: 600; margin-bottom: 7px; }
+.category-entry { position: relative; display: flex; gap: 8px; }
+.shell .category-entry input { min-width: 0; flex: 1; }
+.shell .category-entry .button { min-height: 40px; padding: 8px 14px; }
+.category-entry [role=listbox] { position: absolute; z-index: 5; inset: calc(100% + 4px) 0 auto; border: 1px solid var(--line); border-radius: 12px; padding: 5px; background: var(--card); box-shadow: 0 8px 24px #17124820; }
+.category-entry [role=option] { padding: 8px 10px; border-radius: 8px; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
+.category-entry [role=option]:is(:hover,[aria-selected=true]), .category-tags span { background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
+.category-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.category-tags:not(:empty) { margin-top: 9px; }
+.category-tags span { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; overflow-wrap: anywhere; border-radius: 16px; padding: 3px 5px 3px 12px; font-size: 13px; font-weight: 600; }
+.category-tags button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border: 0; background: transparent; color: inherit; border-radius: 50%; cursor: pointer; }
+.category-tags button:hover { background: #8883; }
+.category-picker small:not(:empty) { display: block; margin-top: 6px; }
+.shell .marketplace-controls:has(label:nth-child(3)) { grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)); }
+.shell .marketplace-controls label:nth-child(3) { grid-column: 3; }
+@media (max-width: 800px) {
+  .shell .marketplace-controls:has(label:nth-child(3)) { grid-template-columns: minmax(0,1fr); }
+  .shell .marketplace-controls label:nth-child(3) { grid-column: 1; grid-row: 3; }
+  .shell .marketplace-controls:has(label:nth-child(3)) :is(label:nth-child(2),.category-mark) { grid-column: 1; grid-row: 2; }
+}
+
+.challenge-save, .challenge-save .link-button { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.challenge-save { justify-content: space-between; margin-block: 12px; position: relative; z-index: 1; font-size: 14px; }

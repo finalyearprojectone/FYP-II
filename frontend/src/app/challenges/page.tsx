@@ -4,16 +4,35 @@ import { WaitStatus } from '@/components/loading'
 import { EmptyResults, Filters, Pager, Skeleton } from '@/components/discovery'
 import { Plus } from 'lucide-react'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { Suspense } from 'react'
 import useSWR from 'swr'
 import { ChallengeCard } from '@/modules/rabia/components/challenge-card'
 import { listChallengeCategories, listChallenges } from '@/modules/rabia/services/challenges'
 export default function ChallengesPage() {
-  const [page, setPage] = useState(1)
-  const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('')
-  const { data, error, isLoading, mutate } = useSWR(['challenges', query, category, page], () =>
-    listChallenges({ q: query, category, page, limit: 12 }),
+  return <Suspense fallback={<Skeleton kind="community" />}><Board /></Suspense>
+}
+
+const sorts = { latest: 'Latest', oldest: 'Oldest', votes: 'Most upvoted', comments: 'Most commented',
+  fewest: 'Fewest comments', active: 'Recently active', views: 'Most viewed' }
+
+function Board() {
+  const params = useSearchParams()
+  const page = Math.min(1000000, Math.max(1, parseInt(params.get('page') ?? '') || 1))
+  const query = params.get('q') ?? ''
+  const category = params.get('category') ?? ''
+  const requested = params.get('sort') ?? ''
+  const sort = Object.hasOwn(sorts, requested) ? requested : 'latest'
+  function update(values: Record<string, string>) {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('page')
+    for (const [name, value] of Object.entries(values))
+      if (value) url.searchParams.set(name, value)
+      else url.searchParams.delete(name)
+    window.history.replaceState(null, '', url)
+  }
+  const { data, error, isLoading, mutate } = useSWR(['challenges', query, category, sort, page], () =>
+    listChallenges({ q: query, category, sort, page, limit: 12 }),
     { keepPreviousData: true },
   )
   const { data: categories, error: categoryError } = useSWR('/categories/challenges', listChallengeCategories)
@@ -27,7 +46,7 @@ export default function ChallengesPage() {
           <div>
             <span className="section-kicker">Community challenge board</span>
             <h1>
-              Community <em>challenges</em>
+              Explore <em>challenges</em>
             </h1>
           </div>
           <Link href="/challenges/new" className="button button-primary">
@@ -46,8 +65,7 @@ export default function ChallengesPage() {
               maxLength={100}
               value={query}
               onChange={(event) => {
-                setPage(1)
-                setQuery(event.target.value)
+                update({ q: event.target.value })
               }}
               placeholder="Search by question or issue"
             />
@@ -57,8 +75,7 @@ export default function ChallengesPage() {
             <select
               value={category}
               onChange={(event) => {
-                setPage(1)
-                setCategory(event.target.value)
+                update({ category: event.target.value })
               }}
             >
               <option value="">All categories</option>
@@ -67,6 +84,11 @@ export default function ChallengesPage() {
                   {item.name}
                 </option>
               ))}
+            </select>
+          </label>
+          <label>Sort by
+            <select value={sort} onChange={event => update({ sort: event.target.value })}>
+              {Object.entries(sorts).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
             </select>
           </label>
         </Filters>
@@ -85,9 +107,7 @@ export default function ChallengesPage() {
             projects={false}
             filtered={Boolean(query || category || page > 1)}
             reset={() => {
-              setQuery('')
-              setCategory('')
-              setPage(1)
+              update({ q: '', category: '', sort: '' })
             }}
           />
         )}
@@ -99,7 +119,7 @@ export default function ChallengesPage() {
           page={page}
           more={Boolean(data?.pagination.more)}
           change={(n) => {
-            setPage(n)
+            update({ page: String(n) })
             window.scrollTo(0, 0)
           }}
         />

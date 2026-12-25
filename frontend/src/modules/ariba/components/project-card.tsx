@@ -1,3 +1,4 @@
+import { projectPrice } from '@/modules/ariba/price'
 import type { ReactNode } from 'react'
 import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
@@ -13,7 +14,7 @@ export function ProjectCard({ project: p, children }: { children?: ReactNode; pr
         ) : (
           <Cover index={p.title.length} />
         )}
-        <Badge>{p.category.name}</Badge>
+        <Badge>{p.categories?.map(tag => tag.name).join(' · ') || p.category.name}</Badge>
       </div>
       <h2>{p.title}</h2>
       <p>{p.summary}</p>
@@ -28,7 +29,7 @@ export function ProjectCard({ project: p, children }: { children?: ReactNode; pr
         <Avatar user={p.owner} />
         {p.owner.name}
       </div>
-      {p.expectedPrice && <strong className="price-note">Expected price · {p.expectedPrice}</strong>}
+      {p.expectedPrice && <strong className="price-note">Expected price · {projectPrice(p.expectedPrice)}</strong>}
       {children ?? (
         <Link className="link-arrow project-link" href={'/projects/' + encodeURIComponent(p.id)}>
           View project <ArrowUpRight />

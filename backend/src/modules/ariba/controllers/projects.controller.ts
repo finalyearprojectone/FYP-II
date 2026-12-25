@@ -19,7 +19,7 @@ export async function listProjects(req: Request, res: Response) {
   const { page, limit, q, category, technology, min, max, sort, status } = filters.parse(req.query)
   const conditions = [owner ? sql`p."ownerId"=${owner}` : sql`p.status='APPROVED' AND NOT u."isSuspended"`]
   if (owner && status) conditions.push(sql`p.status::text=${status}`)
-  if (category) conditions.push(sql`c.slug=${category}`)
+  if (category) conditions.push(sql`(c.slug=${category} OR EXISTS (SELECT FROM "_ProjectTags" t JOIN "ProjectCategory" x ON x.id=t."B" WHERE t."A"=p.id AND x.slug=${category}))`)
   if (technology)
     conditions.push(
       sql`EXISTS (SELECT 1 FROM unnest(p."techStack") tag WHERE lower(tag) = lower(${technology}))`,
@@ -28,7 +28,7 @@ export async function listProjects(req: Request, res: Response) {
   if (max !== undefined) conditions.push(sql`p."expectedPrice"<=${max}`)
   if (q)
     conditions.push(
-      sql`strpos(lower(concat_ws(chr(10),p.title,p.summary,p.description,c.name,array_to_string(p.features,chr(10)),array_to_string(p."techStack",chr(10)))),lower(${q}))>0`,
+      sql`strpos(lower(concat_ws(chr(10),p.title,p.summary,p.description,c.name,(SELECT string_agg(x.name,chr(10)) FROM "_ProjectTags" t JOIN "ProjectCategory" x ON x.id=t."B" WHERE t."A"=p.id),array_to_string(p.features,chr(10)),array_to_string(p."techStack",chr(10)))),lower(${q}))>0`,
     )
   const from = sql`FROM "Project" p JOIN "User" u ON u.id=p."ownerId" JOIN "ProjectCategory" c ON c.id=p."categoryId" WHERE ${Prisma.join(conditions, ' AND ')}`
   // Keep the legacy dashboard's unpaged /mine request working.
@@ -39,7 +39,8 @@ export async function listProjects(req: Request, res: Response) {
       prisma.$queryRaw`SELECT p.id,p.slug,p.title,p.summary,p."coverUrl",p."techStack",p."expectedPrice"::text,p."createdAt",p."updatedAt",p.status,
  ${owner ? sql`p."rejectionReason",` : Prisma.empty}
  json_build_object('id',u.id,'name',u.name,'imageUrl',u."imageUrl") AS owner,
- json_build_object('name',c.name,'slug',c.slug) AS category
+ json_build_object('name',c.name,'slug',c.slug) AS category,
+ (SELECT json_agg(x ORDER BY x.name) FROM "_ProjectTags" t JOIN "ProjectCategory" x ON x.id=t."B" WHERE t."A"=p.id) AS categories
  ${from} ORDER BY ${order[sort]},p.id ${paging}`,
       prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int total ${from}`,
       prisma.$queryRaw<

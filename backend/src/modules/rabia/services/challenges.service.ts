@@ -4,9 +4,9 @@ import type { Response } from 'express'
 export const visibleComment = { hidden: false, ancestorHidden: false }
 
 export const challengeRelations = {
-  category: true,
+  category: true, categories: true,
   author: { select: { id: true, name: true, imageUrl: true } },
-  _count: { select: { comments: { where: visibleComment }, votes: true } },
+  _count: { select: { challengeViews: true, comments: { where: visibleComment }, votes: true } },
 } as const
 
 // Serialize structural changes and moderation within a single discussion.

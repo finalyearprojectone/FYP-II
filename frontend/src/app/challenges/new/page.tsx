@@ -26,9 +26,10 @@ export default function NewChallengePage() {
         body: JSON.stringify({
           title: form.get('title'),
           body: form.get('body'),
-          categoryId: form.get('categoryId'),
+          categoryNames: form.getAll('categoryName').map(String),
         }),
       })
+      void mutate('/categories/challenges')
       await mutate(isChallengeFeed, undefined, { revalidate: true })
       router.replace(`/challenges/${result.data.id}`)
     } catch (failure) {

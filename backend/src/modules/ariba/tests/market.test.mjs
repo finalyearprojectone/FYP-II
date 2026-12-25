@@ -131,7 +131,7 @@ test('Marketplace in a disposable PostgreSQL schema', async (t) => {
     assert.equal(await prisma.project.count(), 0)
   })
   await t.test('create, persist, protect and review', async () => {
-    id = (await call('projects', student, 'POST', form(input), 201)).data.id
+    id = (await call('projects', student, 'POST', form({ ...input, categoryIds: [category.id, second.id], categoryNames: ['Smart Cities', ' smart  CITIES ', 'ecology'] }), 201)).data.id
     const path = 'projects/' + id
     const own = (await call(path + '/manage', student)).data
     assert.equal(own.status, 'PENDING')
@@ -187,6 +187,10 @@ test('Marketplace in a disposable PostgreSQL schema', async (t) => {
     })
   }
   await t.test('combined discovery, visibility, counts and paging', async () => {
+    const tagged = await call('projects?category=design&technology=React&q=gardens')
+    assert.equal(tagged.data.find(row => row.id === id).categories.length, 3)
+    const custom = (await call('categories/projects')).data.find(row => row.name === 'Smart Cities')
+    assert.equal((await call('projects?category=' + custom.slug)).data[0].id, id)
     for (const q of ['campus', 'greener', 'plants', 'exchange', 'Ecology', 'postgres']) {
       const page = await call('projects?category=eco&technology=React&min=125&max=126&q=' + q)
       assert.equal(page.pagination.total, 1)
@@ -273,7 +277,8 @@ test('Marketplace in a disposable PostgreSQL schema', async (t) => {
     assert.equal(own.status, 'PENDING')
     await call(path, null, 'GET', undefined, 404)
     for (const f of files) await call('projects/files/' + f.id, student, 'GET', undefined, 404)
-    await call(path, student, 'PATCH', { ...input, clearCover: true, remove: own.documents.map((f) => f.id) })
+    await call(path, student, 'PATCH', { ...input, categoryId: undefined, categoryNames: ['Smart Cities', 'Energy Storage'], clearCover: true, remove: own.documents.map((f) => f.id) })
+    assert.deepEqual((await call(path + '/manage', student)).data.categories.map(c => c.name).sort(), ['Energy Storage', 'Smart Cities'])
     assert.equal((await call(path + '/manage', student)).data.documents.length, 0)
     await call(path, student, 'DELETE', undefined, 204)
     await call(path + '/manage', student, 'GET', undefined, 404)

@@ -8,6 +8,7 @@ export type ProjectSummary = {
   summary: string
   techStack: string[]
   expectedPrice: string | null
+  categories?: { id: string; name: string }[]
   category: { name: string; slug: string }
   owner: { id: string; name: string }
   updatedAt: string

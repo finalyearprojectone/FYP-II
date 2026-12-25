@@ -301,8 +301,9 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     await call('notifications/read-all', owner, 'PATCH', {})
     assert.equal((await call('notifications', owner)).data.unread, 0)
 
-    async function audio(who, size, expected) {
+    async function audio(who, size, expected, requestId) {
       const form = new FormData()
+      if (requestId) form.append('requestId', requestId)
       form.append('audio', new Blob([new Uint8Array(size)], { type: 'audio/pcm' }), 'clip.pcm')
       const route = path + '/voice'
       const request = new NextRequest(origin + '/api/proxy/' + route, {
@@ -315,7 +316,12 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     await audio(admin, 32000, 404)
     await audio(owner, 321, 400)
     await audio(owner, 1920002, 400)
-    const clip = (await audio(owner, 32000, 201)).data
+    const key = randomUUID()
+    const clip = (await audio(owner, 1920000, 201, key)).data
+    assert.equal((await audio(owner, 1920000, 201, key)).data.id, clip.id)
+    assert.equal(clip.seenAt, null)
+    await call(path + '/seen', buyer, 'POST', { ids: [clip.id] })
+    assert.ok((await call(path, owner)).data.messages.at(-1).seenAt)
     assert.ok((await call('notifications', buyer)).data.items.some(n => n.title.startsWith('Voice message from ')))
     assert.equal((await call(path, buyer)).data.messages.at(-1).voice.messageId, clip.id)
     const playback = path + '/voice/' + clip.id
@@ -324,7 +330,7 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
       headers: { cookie: buyer.cookie },
     }), { params: Promise.resolve({ path: playback.split('/') }) })
     assert.equal(wav.headers.get('content-type'), 'audio/wav')
-    assert.equal((await wav.arrayBuffer()).byteLength, 32044)
+    assert.equal((await wav.arrayBuffer()).byteLength, 1920044)
   })
   await t.test('direct API enforces roles for every admin resource and write', async () => {
     const routes = [
@@ -370,12 +376,14 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     assert.equal(page.pagination.hasMore, true)
     assert.deepEqual(rows.map(r => r.id).sort(), sent.map(r => r.data.id).sort())
     assert.ok(rows.every((r, i) => !i || r.createdAt > rows[i-1].createdAt))
-    await call(path + '/messages', owner, 'POST', {body: 'Incoming'}, 201)
+    const reply = await call(path + '/messages', owner, 'POST', {body: 'Incoming', replyToId: rows[0].id}, 201)
+    assert.equal(reply.data.replyTo.id, rows[0].id)
     const older = await call(path + '?page=2&limit=4&before=' + rows[0].id, owner)
     assert.deepEqual(older.data.messages.map(m => m.id), prior.map(m => m.id))
     assert.equal(older.pagination.hasMore, false)
     assert.equal((await call('conversations', buyer)).data[0].messages[0].body, 'Incoming')
     const direct = await call('conversations/start', buyer, 'POST', { recipientId: owner.id }, 201)
+    await call('conversations/' + direct.data.id + '/messages', buyer, 'POST', { body: 'Invalid quote', replyToId: rows[0].id }, 404)
     await call('conversations/' + direct.data.id + '?before=' + rows[0].id, buyer, 'GET', undefined, 404)
   })
 

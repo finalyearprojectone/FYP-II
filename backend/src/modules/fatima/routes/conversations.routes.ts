@@ -118,21 +118,40 @@ conversationRoutes.get(
   }),
 )
 
-const messageDetails = { sender: memberFields, voice: { select: { messageId: true } } } as const
+conversationRoutes.post('/:id/seen', asyncHandler(async (req, res) => {
+  const ids = z.array(idInput).min(1).max(100).parse(req.body.ids)
+  const user = req.user!.id
+  await prisma.message.updateMany({
+    where: { conversationId: String(req.params.id), id: { in: ids }, senderId: { not: user },
+      conversation: { members: { some: { id: user } } }, seenAt: null },
+    data: { seenAt: new Date() },
+  })
+  res.json({ data: true })
+}))
 
-async function send(conversationId: string, senderId: string, body: string, pcm?: Buffer) {
+const messageDetails = {
+  replyTo: { select: { id: true, body: true, sender: memberFields } }, sender: memberFields, voice: { select: { messageId: true } } } as const
+
+async function send(conversationId: string, senderId: string, body: string, replyToId?: string, pcm?: Buffer, requestId?: string) {
   return prisma.$transaction(async tx => {
     const thread = await tx.conversation.update({
       where: { id: conversationId, members: { some: { id: senderId, isSuspended: false } } },
       data: { updatedAt: new Date() },
       select: { members: { select: { id: true } } },
     })
+    if (requestId) {
+      const previous = await tx.message.findUnique({
+        where: { conversationId_senderId_requestId: { conversationId, senderId, requestId } }, include: messageDetails,
+      })
+      if (previous) return previous
+    }
+    if (replyToId) await tx.message.findUniqueOrThrow({ where: { id: replyToId, conversationId }, select: { id: true } })
     // The conversation update serializes writers. PostgreSQL now() reflects transaction
     // start, so assign the timestamp after taking the lock, even for simultaneous sends.
     const last = await tx.message.findFirst({ where: { conversationId }, orderBy: newest, select: { createdAt: true } })
     const createdAt = new Date(Math.max(Date.now(), (last?.createdAt.getTime() ?? 0) + 1))
     const message = await tx.message.create({
-      data: { conversationId, senderId, body, createdAt, voice: pcm ? { create: { pcm: new Uint8Array(pcm) } } : undefined },
+      data: { conversationId, senderId, body, replyToId, requestId, createdAt, voice: pcm ? { create: { pcm: new Uint8Array(pcm) } } : undefined },
       include: messageDetails,
     })
     await notify(tx, {
@@ -146,12 +165,12 @@ async function send(conversationId: string, senderId: string, body: string, pcm?
 }
 
 conversationRoutes.post('/:id/messages', asyncHandler(async (req, res) => {
-  const { body } = z.object({ body: z.string().trim().min(1).max(5000).regex(/^[^\0]*$/, 'Remove unsupported characters.') }).strict().parse(req.body)
-  res.status(201).json({ data: await send(String(req.params.id), req.user!.id, body) })
+  const { body, replyToId } = z.object({ replyToId: idInput.optional(), body: z.string().trim().min(1).max(5000).regex(/^[^\0]*$/, 'Remove unsupported characters.') }).strict().parse(req.body)
+  res.status(201).json({ data: await send(String(req.params.id), req.user!.id, body, replyToId) })
 }))
 
 // Accept only mono 16-bit little-endian samples at 16 kHz, up to one minute.
-const upload = multer({ limits: { fileSize: 1920001, files: 1, fields: 0, parts: 2 } }).single('audio')
+const upload = multer({ limits: { fileSize: 1920001, files: 1, fields: 2, fieldSize: 128, parts: 4 } }).single('audio')
 conversationRoutes.post('/:id/voice', (req, res, next) => {
   upload(req, res, error => {
     const file = req.file
@@ -160,7 +179,8 @@ conversationRoutes.post('/:id/voice', (req, res, next) => {
     next()
   })
 }, asyncHandler(async (req, res) => {
-  const data = await send(String(req.params.id), req.user!.id, 'Voice message', req.file!.buffer)
+  const { replyToId, requestId } = z.object({ replyToId: idInput.optional(), requestId: z.string().uuid().optional() }).strict().parse(req.body)
+  const data = await send(String(req.params.id), req.user!.id, 'Voice message', replyToId, req.file!.buffer, requestId)
   res.status(201).json({ data })
 }))
 

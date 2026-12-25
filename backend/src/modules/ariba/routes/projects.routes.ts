@@ -1,3 +1,4 @@
+import { resolveCategories } from '../../shared/categories.js'
 import { receivePart, restoreUpload } from '../services/upload-parts.js'
 import { notify, auctionClosed } from '../../fatima/services/notifications.service.js'
 import { Router, type Request, type Response } from 'express'
@@ -56,7 +57,7 @@ projectRoutes.get(
     const project = await prisma.project.findFirst({
       where: { id: String(req.params.id), ownerId: req.user!.id },
       include: {
-        category: true,
+        category: true, categories: true,
         owner,
         documents: { select: metadata, orderBy: { createdAt: 'asc' } },
         auction: true,
@@ -73,7 +74,7 @@ projectRoutes.get(
       where: { id: String(req.params.id), ...visible },
       omit: { rejectionReason: true, confirmedAt: true },
       include: {
-        category: true,
+        category: true, categories: true,
         owner,
         documents: { where: { shared: true }, select: metadata, orderBy: { createdAt: 'asc' } },
         auction: {
@@ -103,11 +104,11 @@ async function save(req: Request, res: Response) {
       fail(400, 'Missing or invalid listing.')
     }
   }
-  const { remove, share, publicDocuments, clearCover, confirmed, ...fields } = projectInput.parse(input)
+  const { remove, share, publicDocuments, clearCover, confirmed, categoryIds, categoryId, categoryNames, ...fields } = projectInput.parse(input)
   res.locals.projectStage = 'prepare-files'
   const files = await prepareFiles(Object.values(req.files ?? {}).flat(), publicDocuments)
   const cover = files.find((f) => f.kind === 'cover')
-  const data = {
+  const listing = {
     ...fields,
     status: 'PENDING' as const,
     rejectionReason: null,
@@ -117,8 +118,8 @@ async function save(req: Request, res: Response) {
   res.locals.projectStage = 'save-project'
   const project = await prisma.$transaction(
     async (tx) => {
-      if (!(await tx.projectCategory.findUnique({ where: { id: fields.categoryId } })))
-        fail(400, 'Choose an existing category.')
+      const connect = await resolveCategories(tx, 'project', { categoryId, categoryIds, categoryNames })
+      const data = { ...listing, categoryId: connect[0].id, categories: { ...(id ? { set: [] } : {}), connect } }
       const saved = id
         ? await tx.project.update({ where: { id, ownerId, status: { not: 'ARCHIVED' } }, data })
         : await tx.project.create({ data: { ...data, ownerId, slug: createProjectSlug(data.title) } })

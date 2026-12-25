@@ -38,6 +38,7 @@ type Project = {
   title: string
   status: string
   owner: { name: string }
+  categories?: { id: string; name: string }[]
   category: { name: string }
 }
 type Content = { id: string; body: string; hidden: boolean; title?: string }
@@ -68,6 +69,7 @@ type Challenge = {
   id: string
   title: string
   author: { name: string }
+  categories?: { id: string; name: string }[]
   category: { name: string }
   _count: { comments: number; votes: number }
 }
@@ -295,7 +297,7 @@ export default function AdminPage() {
                 <p>{project.description}</p>
                 {project.rejectionReason && <p><b>Reason for rejection</b> · {project.rejectionReason}</p>}
                 <span>
-                  {project.category.name} · {project.owner.name} · {project.status.toLowerCase()}
+                  {project.categories?.map(tag => tag.name).join(' · ') || project.category.name} · {project.owner.name} · {project.status.toLowerCase()}
                 </span>
               </div>
               <div className="admin-actions">
@@ -322,7 +324,7 @@ export default function AdminPage() {
               <div>
                 <strong>{challenge.title}</strong>
                 <span>
-                  {challenge.category.name} · {challenge.author.name} · {challenge._count.comments} comments
+                  {challenge.categories?.map(tag => tag.name).join(' · ') || challenge.category.name} · {challenge.author.name} · {challenge._count.comments} comments
                 </span>
                 <p>{challenge.body}</p>
               </div>
