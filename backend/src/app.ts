@@ -22,6 +22,7 @@ import { pathToFileURL } from 'node:url'
 
 export const app = express()
 export default app
+let categorySeed: Promise<void> | undefined
 const origin = new URL(process.env.WEB_ORIGIN ?? 'http://localhost:3000')
 const webOrigins = new Set([origin.origin])
 // Next can use port 3001 when the default development port is busy.
@@ -67,6 +68,16 @@ app.use((_req, res, next) => {
   next()
 })
 app.get('/api/health', (_req, res) => res.json({ data: { status: 'ok' } }))
+app.use('/api/categories', async (_req, _res, next) => {
+  try {
+    categorySeed ??= seedCategories()
+    await categorySeed
+    next()
+  } catch (error) {
+    categorySeed = undefined
+    next(error)
+  }
+})
 app.use('/api', notificationContext)
 app.use('/api/auth', authRoutes)
 app.use('/api/projects', projectRoutes)
@@ -140,6 +151,7 @@ async function start() {
   await connectDatabase()
   stage = 'category initialization (seedCategories)'
   await seedCategories()
+  categorySeed = Promise.resolve()
   stage = 'expired verification cleanup (purgeExpired)'
   await purgeExpired()
   stage = 'API listener startup'

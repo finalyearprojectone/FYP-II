@@ -64,12 +64,7 @@ test('Marketplace in a disposable PostgreSQL schema', async (t) => {
     return json ?? res
   }
   const { seedProjectCategories, projectCategories } = await import('../services/catalog.ts')
-  await t.test('seeded dropdowns preserve existing IDs and work before any projects exist', async () => {
-    const legacy = await prisma.projectCategory.create({
-      data: { name: 'Health & access', slug: 'health-access' },
-    })
-    await seedProjectCategories()
-    await seedProjectCategories()
+  await t.test('serverless initialization seeds category tables before dropdown queries', async () => {
     const categories = (await call('categories/projects')).data
     assert.equal(categories.length, 20)
     for (const [name] of projectCategories)
@@ -77,7 +72,13 @@ test('Marketplace in a disposable PostgreSQL schema', async (t) => {
         categories.some((c) => c.name === name),
         name,
       )
-    assert.equal(categories.find((c) => c.id === legacy.id).name, 'Healthcare')
+    assert.equal((await call('categories/challenges')).data.length, 7)
+    const healthcare = categories.find((c) => c.slug === 'health-access')
+    await prisma.projectCategory.update({ where: { id: healthcare.id }, data: { name: 'Health & access' } })
+    await seedProjectCategories()
+    const restored = (await call('categories/projects')).data.find((c) => c.slug === 'health-access')
+    assert.equal(restored.id, healthcare.id)
+    assert.equal(restored.name, 'Healthcare')
     const tech = (await call('projects/technologies')).data
     for (const name of ['C', 'C++', 'C#', 'Python', 'React Native', 'Vue.js', 'Node.js', 'PyTorch'])
       assert.ok(tech.includes(name), name)

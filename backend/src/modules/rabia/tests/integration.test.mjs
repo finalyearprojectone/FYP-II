@@ -27,6 +27,8 @@ test('Community discussions on PostgreSQL', async (t) => {
   const { app } = await import('../../../app.ts')
   const { seedCategories } = await import('../../../database/seed-categories.ts')
   await seedCategories()
+  await prisma.projectCategory.deleteMany()
+  await prisma.challengeCategory.deleteMany()
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
@@ -65,6 +67,8 @@ test('Community discussions on PostgreSQL', async (t) => {
   const a = await login(owner)
   let b = await login(student)
   const categories = await call('categories/challenges')
+  assert.equal(categories.length, 7)
+  assert.ok(categories.some((category) => category.slug === 'environment'))
   const categoryId = categories.find((c) => c.slug === 'environment').id
   const input = {
     categoryId,

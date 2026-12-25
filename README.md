@@ -70,7 +70,7 @@ pnpm --dir backend db:generate
 pnpm --dir backend db:deploy
 ```
 
-The API seeds built-in categories on startup. Migration `4_messaging` adds `VoiceClip` and `Notification`. Migration `5_ariba_marketplace` adds project features, video links, ownership confirmation timestamps and uploaded files. Migration `6_rabia_threads` adds comment likes and backfills visibility for replies beneath hidden comments. Include `ProjectDocument`, `VoiceClip`, `Notification`, `CommentVote` and `ProfilePhoto` in PostgreSQL backups.
+The API seeds built-in categories during standalone startup and initializes them before the first category request in serverless deployments; no category data migration is required. Migration `4_messaging` adds `VoiceClip` and `Notification`. Migration `5_ariba_marketplace` adds project features, video links, ownership confirmation timestamps and uploaded files. Migration `6_rabia_threads` adds comment likes and backfills visibility for replies beneath hidden comments. Include `ProjectDocument`, `VoiceClip`, `Notification`, `CommentVote` and `ProfilePhoto` in PostgreSQL backups.
 
 ### Project marketplace
 
