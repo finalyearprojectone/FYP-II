@@ -61,7 +61,7 @@ export async function notify(tx: Tx, { kind, event, title, href, to, except = []
   const exclude = except.length ? Prisma.sql`AND id NOT IN (${Prisma.join(except)})` : Prisma.empty
   const written = await tx.$executeRaw`
     INSERT INTO "Notification" (id, "userId", title, href, "createdAt")
-    SELECT ${prefix} || id, id, ${title}, ${href}, clock_timestamp()
+    SELECT ${prefix} || id, id, ${title}, ${href}, clock_timestamp() AT TIME ZONE 'UTC'
     FROM "User" WHERE ${audience} ${exclude} ORDER BY id ON CONFLICT (id) DO NOTHING`
   if (written) pending.getStore()?.push({ to, except })
 }
@@ -74,9 +74,11 @@ export function auctionPublished(tx: Tx, id: string, title: string) {
 export async function auctionClosed(tx: Tx, id: string, title: string, ownerId: string, reason: 'ended' | 'cancelled' | 'removed', event = id) {
   const bidders = await tx.bid.findMany({ where: { auctionId: id }, distinct: ['bidderId'], select: { bidderId: true } })
   const notice = { kind: 'closing', event: reason + ':' + event, title: 'Auction ' + reason + ' · ' + title } as const
-  await notify(tx, { ...notice, to: [ownerId], href: '/my-projects' })
-  await notify(tx, { ...notice, to: bidders.map(b => b.bidderId), href: '/my-bids' })
-  await notify(tx, { ...notice, to: 'admins', href: '/admin#Activity' })
+  // The auction keeps its page unless its project was deleted with it.
+  const page = reason === 'removed' ? undefined : '/auctions/' + id
+  await notify(tx, { ...notice, to: [ownerId], href: page ?? '/my-projects' })
+  await notify(tx, { ...notice, to: bidders.map(b => b.bidderId), href: page ?? '/my-bids' })
+  await notify(tx, { ...notice, to: 'admins', href: page ?? '/admin#Activity' })
 }
 
 // SKIP LOCKED allows several API processes to run the sweep without double delivery.
@@ -85,7 +87,7 @@ export async function closeExpiredAuctions() {
   await pending.run(changes, () => prisma.$transaction(async tx => {
     const due = await tx.$queryRaw<{ id: string; title: string; ownerId: string }[]>`
       SELECT a.id, p.title, p."ownerId" FROM "Auction" a JOIN "Project" p ON p.id = a."projectId"
-      WHERE a.status IN ('ACTIVE','UPCOMING') AND a."endsAt" <= now()
+      WHERE a.status IN ('ACTIVE','UPCOMING') AND a."endsAt" <= (now() AT TIME ZONE 'UTC')
       ORDER BY a."endsAt" LIMIT 50 FOR UPDATE OF a SKIP LOCKED`
     for (const row of due) {
       await tx.auction.update({ where: { id: row.id }, data: { status: 'ENDED' } })

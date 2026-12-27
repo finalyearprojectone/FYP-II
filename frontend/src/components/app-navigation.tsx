@@ -4,6 +4,7 @@ import { NotificationBell } from '@/modules/fatima/components/notification-bell'
 import { activeLink, dashboardFor, navigationFor, workspaceFor } from '@/modules/fatima/dashboard'
 import { useSignOut } from '@/modules/fatima/components/use-sign-out'
 import { ProfileMenu } from './profile-menu'
+import { SiteFooter } from './site-footer'
 import { AdminLayout } from '@/modules/fatima/components/admin-sidebar'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -38,7 +39,8 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
     if (!response.ok) throw Error('Session unavailable')
     return response.json() as Promise<Session | null>
   }, {
-    shouldRetryOnError: false,
+    // Only an unreachable or failing server gets here (a 401 is a normal guest), so recover without a reload.
+    onErrorRetry: (_error, _key, _config, revalidate, { retryCount }) => { setTimeout(() => revalidate({ retryCount }), 3000) },
     revalidateOnFocus: true,
   })
   const user = error ? null : data?.data.user
@@ -80,7 +82,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
   if (isLoading || data === undefined && !error)
     return <LaunchScreen />
   if (error) return <main className="subpage shell" role="alert">
-    Could not verify your session. <button className="link-button" onClick={() => mutate()}>Retry</button> or <a href="/sign-in">Return to sign in</a>
+    The Foundry server is not responding, so your session could not be checked. Trying again automatically. <button className="link-button" onClick={() => mutate()}>Retry</button> or <a href="/sign-in">Return to sign in</a>
   </main>
   if (!user && ['/dashboard','/admin','/profile','/messages','/my-projects','/my-bids'].includes(path))
     return <main className="shell subpage"><a href="/sign-in">Session ended. Sign in again</a></main>
@@ -168,7 +170,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
         </div>
         {open && (
           <nav ref={menu} id="menu" className="mobile-nav" aria-label="Menu" onClick={() => setOpen(false)}>
-            {items(mobile)}
+            {items([...mobile, ['/terms', 'Terms & Conditions']])}
             {user ? (
               <button onClick={logout}>Sign Out</button>
             ) : (
@@ -183,6 +185,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
       </header>
       <div id="content" tabIndex={-1} />
       {children}
+      <SiteFooter path={path} signedIn={!!user} />
     </>
   )
 }

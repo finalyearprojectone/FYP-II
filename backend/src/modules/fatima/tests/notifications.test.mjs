@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { execFileSync } from 'node:child_process'
 import jwt from 'jsonwebtoken'
 import { testDatabase } from './test-database.mjs'
+import { TERMS_VERSION } from '../../laiba/services/auction-policy.ts'
 
 test('Notification delivery, visibility, idempotence and activity totals', async t => {
   const url = testDatabase()
@@ -113,11 +114,13 @@ test('Notification delivery, visibility, idempotence and activity totals', async
   await call(first,'conversations/'+chat.id+'/messages',{body:'Private conversation contents'})
   await count(seller,'message',1)
   await count(admin,'message',0)
-  const auction = await call(seller,'auctions',{projectId:project.id,startingBid:10,endsAt:new Date(Date.now()+3600000)})
+  const auction = await call(seller,'auctions',{projectId:project.id,startingBid:50000,endsAt:new Date(Date.now()+3600000),acknowledged:true,policyVersion:TERMS_VERSION})
   for (const person of people) await count(person,'auction',1)
   const auctionPath = 'auctions/'+auction.id
-  await call(first,auctionPath+'/bids',{amount:12})
-  await call(second,auctionPath+'/bids',{amount:15})
+  await patch(seller,auctionPath+'/status',{status:'CANCELLED'})
+  await patch(seller,auctionPath+'/status',{status:'ACTIVE'})
+  await call(first,auctionPath+'/bids',{amount:50000,acknowledged:true,policyVersion:TERMS_VERSION})
+  await call(second,auctionPath+'/bids',{amount:60000,acknowledged:true,policyVersion:TERMS_VERSION})
   assert.deepEqual(await call(first,'users/me/overview'),[1,1,1])
   assert.deepEqual(await call(seller,'users/me/overview'),[1,0,1])
   assert.deepEqual(await call(org,'users/me/overview'),[1,2,1])
@@ -136,14 +139,15 @@ test('Notification delivery, visibility, idempotence and activity totals', async
       if (person !== admin) assert.ok(!result.href.startsWith('/admin'))
     }
   }
-  await patch(seller,auctionPath+'/status',{status:'CANCELLED'})
-  await patch(seller,auctionPath+'/status',{status:'ACTIVE'})
+  // With bids, cancelling needs an administrator's approval.
+  await call(seller,auctionPath+'/status',{status:'CANCELLED'},'PATCH',409)
   await count(first,'auction',1)
   await prisma.auction.update({where:{id:auction.id},data:{endsAt:new Date(0)}})
   await Promise.all([closeExpiredAuctions(),closeExpiredAuctions()])
-  for (const person of [first,second,seller,admin]) await count(person,'closing',2)
+  for (const person of [first,second]) await count(person,'closing',1)
+  for (const person of [seller,admin]) await count(person,'closing',2)
   await count(org,'closing',0)
-  for (const [person,href] of [[admin,'/admin#Activity'],[seller,'/my-projects'],[first,'/my-bids'],[second,'/my-bids']]) {
+  for (const [person,href] of [[admin,'/auctions/'+auction.id],[seller,'/auctions/'+auction.id],[first,'/auctions/'+auction.id],[second,'/auctions/'+auction.id]]) {
     const closure = (await notes(person,'closing'))[0]
     assert.equal((await patch(person,'notifications/'+closure.id+'/read',{})).href,href)
   }
@@ -169,6 +173,8 @@ test('Notification delivery, visibility, idempotence and activity totals', async
   await call(admin,path,undefined,'DELETE')
   await count(first,'moderation',3)
   await count(org,'moderation',3)
-  await call(seller,'projects/'+project.id,undefined,'DELETE')
+  // Its auction ended with bids, so the seller cannot delete the project. It is withdrawn here instead.
+  await call(seller,'projects/'+project.id,undefined,'DELETE',409)
+  await prisma.project.update({where:{id:project.id},data:{status:'ARCHIVED'}})
   assert.equal((await patch(first,'notifications/'+(await notes(first,'project'))[0].id+'/read',{})).href,'/projects')
 })

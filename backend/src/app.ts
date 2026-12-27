@@ -1,4 +1,5 @@
 import { closeExpiredAuctions, notificationContext } from './modules/fatima/services/notifications.service.js'
+import { settleAuctions } from './modules/laiba/services/auction-results.service.js'
 import { purgeExpired } from './modules/fatima/services/verification.service.js'
 import express from 'express'
 import cors from 'cors'
@@ -168,7 +169,7 @@ async function start() {
   const server = app.listen(port, '0.0.0.0')
   await once(server, 'listening')
   console.info(`Foundry API listening on ${port}`)
-  const sweep = () => closeExpiredAuctions().catch(() => console.error('[api] Auction closing failed'))
+  const sweep = () => closeExpiredAuctions().catch(() => console.error('[api] Auction closing failed')).then(settleAuctions)
   void sweep()
   setInterval(sweep, 5000).unref()
   setInterval(

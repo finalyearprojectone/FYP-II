@@ -1,4 +1,5 @@
 'use client'
+import { projectPrice } from '@/modules/ariba/price'
 import { Matching, PanelSkeleton } from '@/components/loading'
 
 import { Sparkles } from 'lucide-react'
@@ -166,7 +167,7 @@ function MatchSummary({ response }: { response: RecommendationResponse }) {
           <dd>
             {criteria.budgetMax === null
               ? 'Not specified'
-              : `Up to ${criteria.budgetMax.toLocaleString('en')} (slightly higher prices are flagged)`}
+              : `Up to ${projectPrice(criteria.budgetMax)} (slightly higher prices are flagged)`}
           </dd>
         </div>
         {fallback && criteria.terms.length > 0 && (

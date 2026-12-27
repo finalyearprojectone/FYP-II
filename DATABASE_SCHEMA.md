@@ -5,12 +5,12 @@ PostgreSQL is the canonical store. Prisma models and constraints live in `backen
 ## Relationships
 
 - `User` owns projects and challenges; authors comments, messages, and bids; participates in conversations; and files reports.
-- `ProjectCategory` has many projects. `Project` has one owner, one category, related cover, screenshot and document records, and at most one optional auction. Project status separates pending moderation from public approved discovery.
+- `ProjectCategory` has many projects. `Project` has one owner, one category, related cover, screenshot and document records, and any number of auctions, of which at most one is current (`Auction.activeProjectId`). A closed auction is current only while its deal reserves or locks the project, or after that deal was completed (sold out). `AuctionDeal.responseOverdueAt` with no `respondedAt` records that the winner's response time expired. Project status separates pending moderation from public approved discovery. `ARCHIVED` means unlisted by the seller; it is not a sale.
 - `ChallengeCategory` has many challenges. `Challenge` has one author, many comments, unique per-user votes, and reports. `Comment.parentId` references another comment. Replies can target any visible comment in the same challenge. Deleting a parent cascades through its descendants.
 - Migration `6_rabia_threads` indexes `Comment.parentId` and backfills `ancestorHidden`. Moderation updates this flag separately from each comment’s own `hidden` state. The composite key on `CommentVote(commentId, userId)` permits one like per account per comment or reply.
 - `Notification` stores a recipient, title, link, creation time and optional read time. New IDs combine the category, a digest of the event key and the recipient ID to prevent duplicate delivery. Existing notification IDs remain valid.
 - `Conversation` has multiple users and an ordered collection of messages; each message records its sender. Application services must verify conversation membership on every read and write.
-- `Auction` belongs to one project; bids belong to both an auction and a bidder. Auction data records bid intent only; it does not process or track financial transactions.
+- `Auction` belongs to one project; bids belong to both an auction and a bidder. `AuctionDeal` holds the winner and deadlines, `AuctionReport` and `AuctionAdminAction` the winner reports and decisions, `AuctionReportEvidence` the private images sent with a report, and `AuctionCancellation` the cancellations of auctions with bids. The accepted terms version and time are stored with each auction (`termsVersion`, `termsAcceptedAt`) and each bid (`policyVersion`, `acknowledgedAt`). No payment is processed or tracked.
 - `Report` belongs to its author and targets one project, challenge or comment and optionally references a reviewing administrator, with an indexed moderation status.
 
 ## Integrity and privacy

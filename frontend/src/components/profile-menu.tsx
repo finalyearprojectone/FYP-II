@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { ArrowUpRight, ChevronDown, UserRound, MessagesSquare, LogOut } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, UserRound, MessagesSquare, LogOut, ScrollText } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar, type AvatarUser } from './avatar'
 
@@ -59,6 +59,10 @@ export function ProfileMenu({ user, logout, shortcuts }: { shortcuts?: string[][
           <Link href="/messages">
             <MessagesSquare />
             Messages
+          </Link>
+          <Link href="/terms">
+            <ScrollText />
+            Terms &amp; Conditions
           </Link>
           <button onClick={logout}>
             <LogOut />

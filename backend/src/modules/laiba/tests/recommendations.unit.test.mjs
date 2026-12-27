@@ -168,7 +168,7 @@ test('keyword ranking applies the budget and explains price fit', () => {
   assert.ok(!results.some((r) => r.project.id === 'clinic'), '600 is over the 400 budget')
   const kit = results.find((r) => r.project.id === 'kit')
   assert.equal(kit.evidence.budget.status, 'within')
-  assert.match(kit.explanation, /within your budget of 400/)
+  assert.match(kit.explanation, /within your budget of PKR 400\.00/)
   const over = rank('AI resume screening under 400').find((r) => r.project.id === 'resume')
   assert.equal(over.evidence.budget.status, 'slightly-over')
   assert.match(over.explanation, /slightly above your budget/)
@@ -356,6 +356,10 @@ test('error classification covers rate limits, timeouts and server errors', () =
   assert.equal(classifyAiError(Object.assign(new Error(), { statusCode: 429 }), false).reason, 'rate-limited')
   assert.equal(classifyAiError(Object.assign(new Error(), { statusCode: 503 }), false).reason, 'provider-error')
   assert.equal(classifyAiError(new Error('aborted'), true).reason, 'timeout')
+  // The AI SDK wraps the provider's answer when its retry fails too.
+  const retried = (statusCode) => Object.assign(new Error('Failed after 2 attempts'), { name: 'AI_RetryError', lastError: Object.assign(new Error(), { statusCode }) })
+  assert.deepEqual([classifyAiError(retried(429), false).reason, classifyAiError(retried(429), false).status], ['rate-limited', 429])
+  assert.equal(classifyAiError(retried(500), false).reason, 'provider-error')
   assert.equal(classifyAiError(Object.assign(new Error(), { name: 'AI_NoObjectGeneratedError' }), false).reason, 'invalid-response')
 })
 

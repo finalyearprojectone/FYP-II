@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../../database/prisma.js'
 import { ASSISTANT_LIMITS, DEFAULT_TITLE } from './assistant-limits.js'
+import { openToPublic } from './project-lock.service.js'
 
 export const failure = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode })
 const notFound = () => failure(404, 'Conversation not found.')
@@ -50,6 +51,73 @@ export async function requireConversation(userId: string, id: string) {
   return conversation
 }
 
+type Json = Record<string, unknown>
+const object = (value: unknown): Json => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : {})
+const list = (value: unknown) => (Array.isArray(value) ? value : [])
+const projectId = (item: unknown) => object(object(item).project).id
+// Where saved tool results keep project cards: search and keyword results, live auctions and one opened project.
+const cards = (part: unknown) => {
+  const content = object(object(part).output ?? object(part).data)
+  return [...list(content.results), ...list(content.auctions), content]
+}
+
+const GONE = 'This project is no longer available.'
+const REDACTED = 'This answer described a project that is no longer publicly available, so it is hidden.'
+const textOf = (part: unknown) => (object(part).type === 'text' ? String(object(part).text ?? '') : '')
+// Record ids are long; this leaves out page links such as /projects/new.
+const linkedProjects = (text: string) => [...text.matchAll(/\/projects\/([\w-]{20,})/g)].map((match) => match[1])
+
+/**
+ * Saved chats must not keep showing a project that is no longer public: locked or sold by a deal, unlisted, in review,
+ * deleted, or of a suspended owner. Its card is removed, and an answer that names or links it is hidden. The stored
+ * messages are not changed, so everything returns when the project is public again.
+ */
+async function withoutHiddenProjects<T extends { role: string; parts: unknown }>(messages: T[]): Promise<T[]> {
+  const titles = new Map<string, Set<string>>()
+  const mention = (id: unknown, title?: unknown) => {
+    if (typeof id !== 'string') return
+    const known = titles.get(id) ?? new Set<string>()
+    if (typeof title === 'string' && title.trim().length > 2) known.add(title.trim())
+    titles.set(id, known)
+  }
+  for (const part of messages.flatMap((m) => list(m.parts))) {
+    for (const card of cards(part)) mention(projectId(card), object(object(card).project).title)
+    for (const id of linkedProjects(textOf(part))) mention(id)
+    for (const bid of list(object(object(part).output).bids)) for (const id of linkedProjects(String(object(object(bid).project).path ?? ''))) mention(id)
+  }
+  if (!titles.size) return messages
+  const found = await prisma.project.findMany({ where: { id: { in: [...titles.keys()] } }, select: { id: true, title: true } })
+  for (const project of found) mention(project.id, project.title)
+  const visible = await prisma.project.findMany({
+    where: { id: { in: [...titles.keys()] }, status: 'APPROVED', owner: { isSuspended: false }, ...openToPublic }, select: { id: true },
+  })
+  for (const { id } of visible) titles.delete(id)
+  if (!titles.size) return messages
+  const words = [...titles].flatMap(([id, names]) => [id, ...names])
+  const open = (item: unknown) => !titles.has(projectId(item) as string)
+  const clean = (value: unknown) => {
+    if (!open(value)) return { found: false, message: GONE }
+    const content = { ...object(value) }
+    for (const key of ['results', 'auctions']) if (Array.isArray(content[key])) content[key] = content[key].filter(open)
+    // A bid is the buyer's own record. Only the link to the project goes.
+    if (Array.isArray(content.bids))
+      content.bids = content.bids.map((bid) => {
+        const project = object(object(bid).project)
+        return linkedProjects(String(project.path ?? '')).some((id) => titles.has(id))
+          ? { ...object(bid), project: { ...project, available: false, path: null } } : bid
+      })
+    return content
+  }
+  return messages.map((m) => (m.role !== 'ASSISTANT' ? m : {
+    ...m,
+    parts: list(m.parts).map((part) => {
+      if (textOf(part)) return words.some((word) => textOf(part).includes(word)) ? { ...object(part), text: REDACTED } : part
+      const key = object(part).output ? 'output' : object(part).data ? 'data' : null
+      return key ? { ...object(part), [key]: clean(object(part)[key]) } : part
+    }),
+  }))
+}
+
 export async function getConversation(userId: string, id: string) {
   const conversation = await prisma.assistantConversation.findFirst({
     where: { id, userId },
@@ -58,7 +126,7 @@ export async function getConversation(userId: string, id: string) {
   if (!conversation) throw notFound()
   return {
     ...conversation,
-    messages: conversation.messages.map((m) => ({ ...m, role: toRole(m.role) })),
+    messages: (await withoutHiddenProjects(conversation.messages)).map((m) => ({ ...m, role: toRole(m.role) })),
   }
 }
 
@@ -127,9 +195,10 @@ export async function loadRecentMessages(conversationId: string, take: number = 
     where: { conversationId },
     select: { id: true, role: true, parts: true },
     orderBy: newestFirst,
-    take,
+    take: ASSISTANT_LIMITS.maxMessagesPerConversation,
   })
-  return rows.reverse().map((row): StoredMessage => ({
+  // The whole chat is checked, because a recent answer can name a project whose card is in an older message.
+  return (await withoutHiddenProjects(rows.reverse())).slice(-take).map((row): StoredMessage => ({
     id: row.id,
     role: toRole(row.role),
     parts: Array.isArray(row.parts) ? (row.parts as Prisma.JsonArray) : [],

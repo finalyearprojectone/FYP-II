@@ -100,12 +100,18 @@ export function buildPrompt(requirements: string, criteria: Criteria, candidates
   })
 }
 
-function statusOf(error: unknown) {
+// After a failed retry the AI SDK throws a RetryError that only wraps the provider's answer, such as a 429.
+const providerCause = (error: unknown) =>
+  error instanceof Error && 'lastError' in error && error.lastError ? error.lastError : error
+
+export function statusOf(wrapped: unknown) {
+  const error = providerCause(wrapped)
   if (error && typeof error === 'object' && 'statusCode' in error && typeof error.statusCode === 'number')
     return error.statusCode
 }
 
-export function classifyAiError(error: unknown, timedOut: boolean): AiRecommendationError {
+export function classifyAiError(wrapped: unknown, timedOut: boolean): AiRecommendationError {
+  const error = providerCause(wrapped)
   if (error instanceof AiRecommendationError) return error
   if (timedOut) return new AiRecommendationError('timeout')
   const status = statusOf(error)

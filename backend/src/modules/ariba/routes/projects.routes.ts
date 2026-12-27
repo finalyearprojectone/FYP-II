@@ -1,6 +1,8 @@
 import { resolveCategories } from '../../shared/categories.js'
 import { receivePart, restoreUpload } from '../services/upload-parts.js'
 import { notify, auctionClosed } from '../../fatima/services/notifications.service.js'
+import { assertProjectChangeAllowed, closedProjectFor, openToPublic, slotDeal, withSale } from '../../laiba/services/project-lock.service.js'
+import type { Prisma } from '@prisma/client'
 import { Router, type Request, type Response } from 'express'
 import { projectInput } from '../validators/projects.validator.js'
 import { createProjectSlug } from '../services/projects.service.js'
@@ -12,7 +14,7 @@ import { asyncHandler } from '../../../shared/async-handler.js'
 
 export const projectRoutes = Router()
 const student = [requireAuth, requireRole('STUDENT')]
-const visible = { status: 'APPROVED', owner: { isSuspended: false } } as const
+const visible = { status: 'APPROVED', owner: { isSuspended: false }, ...openToPublic } as const
 const metadata = { id: true, name: true, kind: true, url: true, shared: true, mimeType: true }
 const owner = { select: { id: true, name: true, bio: true, imageUrl: true } }
 projectRoutes.get('/', asyncHandler(listProjects))
@@ -35,7 +37,8 @@ projectRoutes.get(
     const file = await prisma.projectDocument.findFirst({
       where: {
         id: String(req.params.id),
-        ...(req.user ? { project: { ownerId: req.user.id } } : { shared: true, project: visible }),
+        ...(!req.user ? { shared: true, project: visible }
+          : { OR: [{ project: { ownerId: req.user.id } }, { shared: true, project: closedProjectFor(req.user) }] }),
       },
     })
     if (!file?.content) fail(404, 'File unavailable.')
@@ -60,36 +63,48 @@ projectRoutes.get(
         category: true, categories: true,
         owner,
         documents: { select: metadata, orderBy: { createdAt: 'asc' } },
-        auction: true,
+        auction: { include: { deal: slotDeal } },
       },
     })
     if (!project) fail(404, 'Listing unavailable.')
-    return res.json({ data: project })
+    return res.json({ data: withSale(project) })
   }),
 )
-projectRoutes.get(
-  '/:id',
-  asyncHandler(async (req, res) => {
-    const project = await prisma.project.findFirst({
-      where: { id: String(req.params.id), ...visible },
-      omit: { rejectionReason: true, confirmedAt: true },
-      include: {
-        category: true, categories: true,
-        owner,
-        documents: { where: { shared: true }, select: metadata, orderBy: { createdAt: 'asc' } },
-        auction: {
-          select: {
-            id: true,
-            startingBid: true,
-            endsAt: true,
-            status: true,
-            bids: { orderBy: { amount: 'desc' }, take: 1, select: { amount: true } },
-          },
+const findListing = (where: Prisma.ProjectWhereInput) =>
+  prisma.project.findFirst({
+    where,
+    omit: { rejectionReason: true, confirmedAt: true },
+    include: {
+      category: true, categories: true,
+      owner,
+      documents: { where: { shared: true }, select: metadata, orderBy: { createdAt: 'asc' } },
+      auction: {
+        select: {
+          id: true,
+          startingBid: true,
+          endsAt: true,
+          status: true,
+          finalizedAt: true,
+          deal: slotDeal,
+          bids: { orderBy: { amount: 'desc' }, take: 1, select: { amount: true } },
         },
       },
-    })
+    },
+  })
+projectRoutes.get(
+  '/:id',
+  asyncHandler(async (req, res, next) => {
+    const project = await findListing({ id: String(req.params.id), ...visible })
+    if (project) return res.json({ data: withSale(project) })
+    if (!req.cookies?.foundry_session) fail(404, 'Project unavailable.')
+    next()
+  }),
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    // Locked by a deal or sold: closed to the public, see closedProjectFor.
+    const project = await findListing({ id: String(req.params.id), ...closedProjectFor(req.user!) })
     if (!project) fail(404, 'Project unavailable.')
-    return res.json({ data: project })
+    return res.json({ data: withSale(project) })
   }),
 )
 
@@ -118,6 +133,7 @@ async function save(req: Request, res: Response) {
   res.locals.projectStage = 'save-project'
   const project = await prisma.$transaction(
     async (tx) => {
+      if (id) await assertProjectChangeAllowed(tx, { projectId: id, ownerId, change: 'edit' })
       const connect = await resolveCategories(tx, 'project', { categoryId, categoryIds, categoryNames })
       const data = { ...listing, categoryId: connect[0].id, categories: { ...(id ? { set: [] } : {}), connect } }
       const saved = id
@@ -184,7 +200,8 @@ projectRoutes.delete(
   asyncHandler(async (req, res) => {
     await prisma.$transaction(async tx => {
       const id = String(req.params.id)
-      const auction = await tx.auction.findUnique({ where: { projectId: id }, include: { project: true } })
+      await assertProjectChangeAllowed(tx, { projectId: id, ownerId: req.user!.id, change: 'delete' })
+      const auction = await tx.auction.findUnique({ where: { activeProjectId: id }, include: { project: true } })
       if (auction && auction.status === 'ACTIVE' && auction.endsAt > new Date())
         await auctionClosed(tx, auction.id, auction.project.title, auction.project.ownerId, 'removed')
       const project = await tx.project.delete({ where: { id, ownerId: req.user!.id } })

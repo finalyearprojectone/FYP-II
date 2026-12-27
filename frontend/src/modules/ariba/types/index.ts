@@ -1,4 +1,8 @@
+import type { SaleState } from '@/modules/laiba/utils/auctions'
+
 export type ProjectSummary = {
+  // Set once an auction winner has been selected; absent while the project is available.
+  sale?: SaleState | null
   id: string
   status: string
   rejectionReason?: string | null

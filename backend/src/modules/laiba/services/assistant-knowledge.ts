@@ -3,6 +3,7 @@
 // Constants are imported where the code exports them so the guide cannot drift from the rules it describes.
 import { BUDGET_TOLERANCE } from './recommendations.service.js'
 import { ASSISTANT_LIMITS } from './assistant-limits.js'
+import { COMPLETION_DAYS, formatPkr, MIN_STARTING_BID_CENTS, RESPONSE_HOURS } from './auction-policy.js'
 
 export const GUIDE_TOPICS = [
   'projects',
@@ -40,7 +41,8 @@ export const PLATFORM_GUIDE: Record<GuideTopic, GuideSection> = {
       'Only APPROVED projects whose owners are not suspended are visible to the public, in browsing, search and recommendations.',
       'A listing can have a cover image, up to 8 screenshots (PNG, JPEG or WebP) and up to 4 documents (PDF or plain text). Each document can be marked as shared; unshared documents are visible only to the owner. Each file is limited to 5 MB at most.',
       'Anyone can browse approved projects and filter by keyword, category, technology and price range, sorted by newest, oldest, title or price.',
-      'Expected prices have no currency on Foundry. They are plain numbers.',
+      'On My projects the owner can unlist an approved project, for example after a normal sale. It then disappears from the marketplace, AI matches and the assistant, but the project, its chats and its auction history are kept. Unlisted is not the same as SOLD OUT. Listing it again sends it to an administrator for approval. A project in an auction, a deal or a review cannot be unlisted.',
+      'Expected prices are in Pakistani rupees (PKR).',
       'Signed-in members can contact a project owner from the project page, which starts a private conversation about that project.',
     ],
     paths: [
@@ -54,16 +56,23 @@ export const PLATFORM_GUIDE: Record<GuideTopic, GuideSection> = {
     topic: 'auctions',
     title: 'Auctions',
     facts: [
-      'An auction is optional. The student owner of an APPROVED project can enable one auction for it from the project editor, with a starting bid and a future end date.',
-      'Each project can have only one auction.',
-      'The owner or an administrator can cancel an auction, and can reactivate a cancelled auction only before its end date, while the project is approved and the owner is not suspended. Earlier bids are kept.',
+      'An auction is optional. The student owner of an APPROVED project can set it to auction from its card on My projects, with a starting price and a future end date.',
+      `The minimum starting price is ${formatPkr(MIN_STARTING_BID_CENTS)}.`,
+      'A project can have only one auction at a time. After an auction ends without a winner, its owner can set it to auction again.',
+      `When an auction ends, the highest eligible bidder wins and the project is reserved for them. The winner must accept or decline within ${RESPONSE_HOURS} hours, on the auction page or from My bids. If the winner declines, the project goes back to the seller at once. If the winner confirms, the Deal Lock starts: the project leaves the marketplace, and only its seller, the winner and administrators can open it. If the winner does not respond in time, their winning opportunity expires and the project goes back to the seller at once, without an administrator. This is recorded separately from a decline. A Deal Lock is not a sale: the project becomes SOLD OUT only once the seller marks the deal as completed, and the deal should be completed within ${COMPLETION_DAYS} days. Payment and handover are arranged directly between buyer and seller.`,
+      'The seller can report a winner who does not respond or cooperate. The report can include up to 3 evidence images, which only administrators and that seller can see. An administrator reviews the report, can read the Foundry chat between that seller and winner about the project, and only an administrator can give a penalty or reopen the project. A deal that fails because the buyer did not keep the commitment is recorded as the buyer\'s failure, not the seller\'s, and is never passed to the second-highest bidder.',
+      'After the buyer declines, does not respond in time, or an administrator reopens a project, it is publicly listed in the marketplace again. On My projects and on the auction page its seller can keep it as a normal listing or start a new auction. A project becomes SOLD OUT only when its seller marks an auction deal as completed. Sold-out projects are not listed or recommended and cannot be auctioned, and their pages are open only to their seller and administrators.',
+      'Before starting an auction, the seller must accept the Terms & Conditions, and a buyer must accept them before every bid. All deal-related communication must take place in Foundry messages. In a dispute, WhatsApp messages, screenshots of external chats and conversations on other platforms are not accepted as communication evidence.',
+      'The owner can cancel an auction that has no bids. Once a bid is placed, cancelling needs a reason and an administrator\'s approval, and an approved cancellation is final. An auction cancelled without bids can be reactivated before its end date, while the project is approved and the owner is not suspended.',
       'An auction whose end date has passed is shown as ENDED and becomes read-only.',
-      'The public auctions page lists live auctions of approved projects with their highest bid and bid count.',
-      'Auctions record interest only. Foundry processes no payments, escrow, commission, refunds or settlement; participants arrange terms, payment and delivery themselves.',
-      'Amounts have no currency and at most two decimal places.',
+      'The public auctions page lists live auctions. Each auction has its own page with the time remaining and the complete bid history, highest bid first, and Auction history lists past auctions.',
+      'Foundry processes no payments, escrow, commission, refunds or settlement; participants arrange terms, payment and delivery themselves.',
+      'Amounts are in PKR with at most two decimal places.',
     ],
     paths: [
       { path: '/auctions', label: 'Live auctions' },
+      { path: '/auctions/history', label: 'Auction history' },
+      { path: '/terms', label: 'Terms & Conditions' },
       { path: '/my-projects', label: 'My projects, to enable an auction (students)' },
     ],
     source: ['laiba/routes/auctions.routes.ts', 'laiba/services/auctions.service.ts', 'ariba/components/existing-auction.tsx'],
@@ -76,8 +85,8 @@ export const PLATFORM_GUIDE: Record<GuideTopic, GuideSection> = {
       'A project owner cannot bid on their own auction.',
       'Bids are accepted only while the auction is ACTIVE and has not ended, and while the project is approved and its owner is not suspended.',
       'The first bid must be at least the starting bid. Every later bid must be higher than the current highest bid.',
-      'Bid amounts must be positive, at most 1,000,000, with at most two decimal places and no currency.',
-      'A bid is an interest signal only: no payment is taken.',
+      'Bid amounts must be positive, at most 1,000,000, in PKR with at most two decimal places.',
+      'Placing a bid is a serious commitment to buy the project if you win. The buyer must accept the Terms & Conditions before every bid. No payment is taken by Foundry.',
       'Buyers can review their bids, whether each is currently leading, and the auction status on the My bids page.',
     ],
     paths: [
@@ -123,8 +132,8 @@ export const PLATFORM_GUIDE: Record<GuideTopic, GuideSection> = {
     topic: 'messaging',
     title: 'Private messaging',
     facts: [
-      'Signed-in members can start a private conversation with another member who is not suspended, optionally about one of that member\'s approved projects (for example from a project page).',
-      'Only the members of a conversation can read it or send messages in it.',
+      'Signed-in members can start a private conversation with another member who is not suspended, optionally about one of that member\'s approved projects (for example from a project page). While an auction deal reserves or locks a project, only its seller and the winner can start one about it, from the auction result.',
+      'Only the members of a conversation can read it or send messages in it. The one exception: when a seller reports an auction winner, administrators can read, but not write in, the chat between those two about that project, and each access is recorded.',
       'Text messages can be up to 5,000 characters. Voice messages of up to 60 seconds can also be sent.',
       'Members receive notifications, which they can open and mark as read.',
     ],

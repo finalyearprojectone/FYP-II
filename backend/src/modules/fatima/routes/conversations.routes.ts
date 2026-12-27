@@ -1,4 +1,5 @@
 import { notify } from '../services/notifications.service.js'
+import { assertProjectContact } from '../../laiba/services/project-lock.service.js'
 import multer from 'multer'
 import { Prisma } from '@prisma/client'
 import { Router } from 'express'
@@ -47,11 +48,7 @@ conversationRoutes.post(
       where: { id: recipientId, isSuspended: false, verifiedAt: { not: null } },
       select: { id: true },
     })
-    if (projectId)
-      await prisma.project.findUniqueOrThrow({
-        where: { id: projectId, ownerId: recipientId, status: 'APPROVED' },
-        select: { id: true },
-      })
+    if (projectId) await assertProjectContact(projectId, me, recipientId)
     const ids = [me, recipientId].sort()
     const participantKey = JSON.stringify([projectId ?? null, ...ids])
     // Preserve older two-member direct threads that predate participant keys.

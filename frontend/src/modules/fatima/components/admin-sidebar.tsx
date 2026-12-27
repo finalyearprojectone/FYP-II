@@ -2,7 +2,7 @@ import { NotificationBell } from '@/modules/fatima/components/notification-bell'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { LayoutDashboard, Users, Layers, MessagesSquare, Flag, UserRound, Clock, LogOut, Sun, Moon, Activity } from 'lucide-react'
+import { LayoutDashboard, Users, Layers, MessagesSquare, Flag, UserRound, Clock, LogOut, Sun, Moon, Activity, Gavel, ScrollText } from 'lucide-react'
 import { Avatar, type AvatarUser } from '@/components/avatar'
 import { AccountRoleBadge } from './account-role-badge'
 import './admin-sidebar.css'
@@ -60,7 +60,9 @@ export function AdminLayout({user, logout, notice, brand, dark, toggleTheme, chi
               <Icon size={18} />{label}
             </a>
           ))}
+          <Link href="/auctions/reports" aria-current={path === '/auctions/reports' ? 'page' : undefined}><Gavel size={18} />Auction reports</Link>
           <Link href="/profile" aria-current={path === '/profile' ? 'page' : undefined}><UserRound size={18} />My profile</Link>
+          <Link href="/terms" aria-current={path === '/terms' ? 'page' : undefined}><ScrollText size={18} />Terms &amp; Conditions</Link>
           <button className="link-button" onClick={logout}><LogOut size={18} />Sign Out</button>
         </nav>
         <div className="admin-content">{children}</div>

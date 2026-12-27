@@ -1,49 +1,29 @@
 'use client'
-import { FormEvent, useState } from 'react'
+import Link from 'next/link'
+import { useState } from 'react'
 import { apiRequest } from '@/lib/api'
 import { useDecision } from '@/components/decision'
 import {
   auctionStatusLabel,
   effectiveAuctionStatus,
-  formatAmount,
-  formatEnd,
+  formatDateTime,
+  formatPkr,
 } from '@/modules/laiba/utils/auctions'
+import { AuctionCancellation } from '@/modules/laiba/components/auctions/auction-cancellation'
+import { useCancellation } from '@/modules/laiba/hooks/use-auction'
+import '@/modules/laiba/components/auctions/auctions.css'
 import type { Project } from '../types'
 
-// datetime-local inputs use the browser's local time, so the minimum must be a local
-// "YYYY-MM-DDTHH:mm" string, not a UTC one from toISOString().
-function localDateTimeInput(date: Date) {
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
+/** Manages the project's current auction. Starting one is offered on the My Projects card only. */
 export function ExistingAuction({ project, mutate }: { project: Project; mutate: () => Promise<unknown> }) {
-  const id = project.id
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const ask = useDecision()
   const status = project.auction ? effectiveAuctionStatus(project.auction) : null
-  async function createAuction(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    const form = new FormData(event.currentTarget)
-    try {
-      await apiRequest('/auctions', {
-        method: 'POST',
-        body: JSON.stringify({
-          projectId: id,
-          startingBid: Number(form.get('startingBid')),
-          endsAt: new Date(String(form.get('endsAt'))).toISOString(),
-        }),
-      })
-      setNotice('Auction enabled. Bids record interest only; no payment is taken.')
-      await mutate()
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Auction could not be enabled.')
-    }
-  }
+  // With bids, cancelling needs an administrator's approval, so the request replaces the cancel button.
+  const cancellation = useCancellation(status === 'ACTIVE' ? project.auction?.id : undefined)
+  const hasBids = status === 'ACTIVE' && !!cancellation.data?.bidCount
   async function toggleAuction() {
     if (!project.auction || (status !== 'ACTIVE' && status !== 'CANCELLED')) return
     const next = status === 'ACTIVE' ? 'CANCELLED' : 'ACTIVE'
@@ -65,52 +45,37 @@ export function ExistingAuction({ project, mutate }: { project: Project; mutate:
       await mutate()
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Auction status could not be changed.')
+      void cancellation.mutate()
     } finally {
       setBusy(false)
     }
   }
   return (
     <>
-      {project.status === 'APPROVED' && (
+      {project.status === 'APPROVED' && project.auction && status && (
         <section className="discussion-section">
-          <h2>Optional project auction</h2>
+          <h2>Project auction</h2>
           <p className="muted-copy">
-            Bids are interest signals only; this platform never processes payments.
+            Bids are commitments to buy, in PKR. Foundry never processes payments.
           </p>
-          {project.auction && status ? (
-            <>
-              <p className="muted-copy">
-                {auctionStatusLabel[status]} · starting bid {formatAmount(project.auction.startingBid)} ·{' '}
-                {status === 'ENDED' ? 'ended' : 'ends'} {formatEnd(project.auction.endsAt)}
-              </p>
-              {status === 'ACTIVE' || status === 'CANCELLED' ? (
-                <button className="button button-secondary" onClick={toggleAuction} aria-busy={busy} disabled={busy}>
-                  {status === 'ACTIVE' ? 'Cancel auction' : 'Reactivate auction'}
-                </button>
-              ) : (
-                <p className="muted-copy">
-                  This auction has ended and is read-only. Each project can have only one auction.
-                </p>
-              )}
-            </>
+          <p className="muted-copy">
+            {auctionStatusLabel[status]} · starting price {formatPkr(project.auction.startingBid)} ·{' '}
+            {status === 'ENDED' ? 'ended' : 'ends'} {formatDateTime(project.auction.endsAt)}
+          </p>
+          {hasBids ? (
+            <AuctionCancellation auctionId={project.auction.id} admin={false} active onChanged={mutate} />
+          ) : status === 'ACTIVE' || status === 'CANCELLED' ? (
+            <button className="button button-secondary" onClick={toggleAuction} aria-busy={busy} disabled={busy || cancellation.isLoading}>
+              {status === 'ACTIVE' ? 'Cancel auction' : 'Reactivate auction'}
+            </button>
           ) : (
-            <form className="form-stack" onSubmit={createAuction}>
-              <label>
-                Starting bid
-                <input name="startingBid" type="number" min="0.01" step="0.01" required />
-              </label>
-              <label>
-                End date
-                <input
-                  name="endsAt"
-                  type="datetime-local"
-                  min={localDateTimeInput(new Date(Date.now() + 60000))}
-                  required
-                />
-              </label>
-              <button className="button button-primary">Enable auction</button>
-            </form>
+            <p className="muted-copy">
+              This auction has ended and is read-only.
+            </p>
           )}
+          <Link className="link-arrow" href={'/auctions/' + encodeURIComponent(project.auction.id)}>
+            View auction and bids →
+          </Link>
         </section>
       )}
       {notice && (

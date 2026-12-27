@@ -102,6 +102,13 @@ model User {
   notifications     Notification[]
   messages          Message[]
   bids              Bid[]
+  auctionsWon       AuctionDeal[]        @relation("AuctionWinner")
+  winnerReports     AuctionReport[]      @relation("WinnerReporter")
+  auctionIncidents  AuctionReport[]      @relation("ReportedWinner")
+  auctionActions    AuctionAdminAction[] @relation("ActionTarget")
+  auctionDecisions  AuctionAdminAction[] @relation("ActionAdmin")
+  cancellationRequests AuctionCancellation[] @relation("CancellationRequester")
+  cancellationReviews  AuctionCancellation[] @relation("CancellationReviewer")
   challengeVotes    ChallengeVote[]
   commentVotes      CommentVote[]
   reviews           Report[]         @relation("Reviewer")
@@ -144,7 +151,8 @@ model Project {
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
   documents       ProjectDocument[]
-  auction         Auction?
+  auction         Auction?          @relation("CurrentAuction")
+  auctions        Auction[]         @relation("ProjectAuctions")
   reports         Report[]
 
   @@index([status, categoryId, createdAt])
@@ -272,26 +280,189 @@ model Message {
 }
 
 model Auction {
-  id          String        @id @default(cuid())
-  projectId   String        @unique
-  project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  startingBid Decimal       @db.Decimal(10, 2)
-  endsAt      DateTime
-  status      AuctionStatus @default(UPCOMING)
-  createdAt   DateTime      @default(now())
-  bids        Bid[]
+  id              String        @id @default(cuid())
+  projectId       String
+  project         Project       @relation("ProjectAuctions", fields: [projectId], references: [id], onDelete: Cascade)
+  // Equals projectId while this auction occupies its project (live, or its deal is locked); otherwise null.
+  // Being unique, it stops a second auction in the database itself. Past auctions stay as rows.
+  activeProjectId String?       @unique
+  activeProject   Project?      @relation("CurrentAuction", fields: [activeProjectId], references: [id], onDelete: Cascade)
+  startingBid     Decimal       @db.Decimal(10, 2)
+  endsAt          DateTime
+  status          AuctionStatus @default(UPCOMING)
+  createdAt       DateTime      @default(now())
+  finalizedAt     DateTime?
+  finalBidCount   Int?
+  // The seller accepted the auction terms with this auction. Null only for auctions started before it was required.
+  termsAcceptedAt DateTime?
+  termsVersion    String?       @db.VarChar(40)
+  bids            Bid[]
+  deal            AuctionDeal?
+  cancellations   AuctionCancellation[]
+
+  @@index([projectId, createdAt])
+  @@index([status, endsAt])
 }
 
 model Bid {
-  id        String   @id @default(cuid())
-  auctionId String
-  auction   Auction  @relation(fields: [auctionId], references: [id], onDelete: Cascade)
-  bidderId  String
-  bidder    User     @relation(fields: [bidderId], references: [id], onDelete: Cascade)
-  amount    Decimal  @db.Decimal(10, 2)
-  createdAt DateTime @default(now())
+  id             String       @id @default(cuid())
+  auctionId      String
+  auction        Auction      @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  bidderId       String
+  bidder         User         @relation(fields: [bidderId], references: [id], onDelete: Cascade)
+  amount         Decimal      @db.Decimal(10, 2)
+  createdAt      DateTime     @default(now())
+  // Purchase commitment accepted with this bid. Null only for bids placed before it was required.
+  acknowledgedAt DateTime?
+  policyVersion  String?      @db.VarChar(40)
+  deal           AuctionDeal?
 
   @@index([auctionId, amount])
+}
+
+enum DealStatus {
+  AWAITING_RESPONSE
+  IN_PROGRESS
+  DECLINED
+  DISPUTED
+  COMPLETED
+  FAILED
+  REOPENED
+}
+
+enum WinnerReportReason {
+  NO_RESPONSE
+  IGNORED_COMMUNICATION
+  REFUSED_TO_PROCEED
+  MISSED_COMPLETION
+  MISLEADING_INFORMATION
+  OTHER
+}
+
+enum WinnerReportStatus {
+  PENDING_REVIEW
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+  RESOLVED
+}
+
+enum AuctionActionType {
+  REVIEW_STARTED
+  REPORT_REJECTED
+  WARNING
+  STRIKE
+  BIDDING_RESTRICTION
+  RESTRICTION_LIFTED
+  SUSPENSION_ESCALATED
+  PROJECT_REOPENED
+}
+
+enum CancellationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+// Audit record of cancelling an auction that has bids. Only an administrator can approve one. Rows are never deleted.
+model AuctionCancellation {
+  id            String             @id @default(cuid())
+  auctionId     String
+  auction       Auction            @relation(fields: [auctionId], references: [id], onDelete: Restrict)
+  // Equals auctionId while the request is pending: one open request per auction.
+  openKey       String?            @unique
+  requestedById String
+  requestedBy   User               @relation("CancellationRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reason        String             @db.VarChar(1000)
+  status        CancellationStatus @default(PENDING)
+  reviewerId    String?
+  reviewer      User?              @relation("CancellationReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  note          String?            @db.VarChar(1000)
+  createdAt     DateTime           @default(now())
+  reviewedAt    DateTime?
+
+  @@index([auctionId, createdAt])
+  @@index([status, createdAt])
+}
+
+// Result of an auction that ended with bids. Restrict: a result cannot be removed by deleting its project.
+model AuctionDeal {
+  auctionId          String          @id
+  auction            Auction         @relation(fields: [auctionId], references: [id], onDelete: Restrict)
+  winningBidId       String          @unique
+  winningBid         Bid             @relation(fields: [winningBidId], references: [id], onDelete: Restrict)
+  winnerId           String
+  winner             User            @relation("AuctionWinner", fields: [winnerId], references: [id], onDelete: Restrict)
+  amount             Decimal         @db.Decimal(10, 2)
+  status             DealStatus      @default(AWAITING_RESPONSE)
+  respondBy          DateTime
+  completeBy         DateTime
+  respondedAt        DateTime?
+  declineReason      String?         @db.VarChar(1000)
+  completedAt        DateTime?
+  responseOverdueAt  DateTime?
+  completionOverdueAt DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  reports            AuctionReport[]
+
+  @@index([winnerId, createdAt])
+  @@index([status, respondBy])
+}
+
+model AuctionReport {
+  id         String               @id @default(cuid())
+  auctionId  String
+  deal       AuctionDeal          @relation(fields: [auctionId], references: [auctionId], onDelete: Restrict)
+  // Equals auctionId until the report is rejected or resolved: one unresolved report per auction.
+  openKey    String?              @unique
+  reporterId String
+  reporter   User                 @relation("WinnerReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  winnerId   String
+  winner     User                 @relation("ReportedWinner", fields: [winnerId], references: [id], onDelete: Restrict)
+  reason     WinnerReportReason
+  details    String               @db.VarChar(2000)
+  status     WinnerReportStatus   @default(PENDING_REVIEW)
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  reviewedAt DateTime?
+  actions    AuctionAdminAction[]
+  evidence   AuctionReportEvidence[]
+
+  @@index([status, createdAt])
+  @@index([winnerId, status])
+}
+
+// Images sent with a winner report. Re-encoded by the server, private to the reporting seller and administrators, never edited.
+model AuctionReportEvidence {
+  id        String        @id @default(cuid())
+  reportId  String
+  report    AuctionReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  name      String        @db.VarChar(150)
+  content   Bytes
+  createdAt DateTime      @default(now())
+
+  @@index([reportId])
+}
+
+// Append-only record of every admin decision on a winner report.
+model AuctionAdminAction {
+  id              String            @id @default(cuid())
+  reportId        String
+  report          AuctionReport     @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  userId          String
+  user            User              @relation("ActionTarget", fields: [userId], references: [id], onDelete: Restrict)
+  adminId         String
+  admin           User              @relation("ActionAdmin", fields: [adminId], references: [id], onDelete: Restrict)
+  action          AuctionActionType
+  note            String            @db.VarChar(1000)
+  restrictedUntil DateTime?
+  liftedAt        DateTime?
+  createdAt       DateTime          @default(now())
+
+  @@index([userId, restrictedUntil])
+  @@index([reportId, createdAt])
 }
 
 model Report {

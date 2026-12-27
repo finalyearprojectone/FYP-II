@@ -26,7 +26,7 @@ export async function proxy(request: NextRequest) {
     page.headers.set('Cache-Control', 'private, no-store')
     return page
   } catch {
-    return new NextResponse('Session service unavailable. Please retry.', { status: 503 })
+    return new NextResponse('Session service unavailable. Please retry.', { status: 503, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '3', Refresh: '3' } })
   }
 }
 export const config = {

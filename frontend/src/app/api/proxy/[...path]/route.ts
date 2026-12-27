@@ -99,7 +99,18 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
     ...(multipart && !recording ? { duplex: 'half' as const } : {}),
     cache: 'no-store',
   }
-  const response = await fetch(upstream, options)
+  let response: Response
+  try {
+    response = await fetch(upstream, options)
+  } catch (error) {
+    if (request.signal.aborted) throw error
+    // The API is not running or not reachable. Answer clearly instead of failing with an empty 500.
+    console.error('[proxy] Foundry API unreachable at', new URL(apiOrigin).host)
+    return NextResponse.json(
+      { error: { code: 'API_UNAVAILABLE', message: 'The Foundry server is not responding. Please try again in a moment.' } },
+      { status: 503, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '3' } },
+    )
+  }
   const outputHeaders = new Headers()
   for (const name of ['content-type', 'set-cookie', 'cache-control', 'x-content-type-options', 'content-disposition']) {
     const value = response.headers.get(name)
