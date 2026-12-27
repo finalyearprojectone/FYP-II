@@ -101,7 +101,7 @@ export function ConversationSidebar({ conversations, loading, error, activeId, b
                       aria-invalid={!!renameError || undefined}
                       aria-describedby={renameError ? `rename-error-${conversation.id}` : undefined}
                     />
-                    <button type="submit" className="icon-button" aria-label="Save title" disabled={saving}>
+                    <button type="submit" className="icon-button" aria-label="Save title" aria-busy={saving} disabled={saving}>
                       <Check />
                     </button>
                     <button type="button" className="icon-button" aria-label="Cancel renaming" onClick={() => setEditing(null)}>

@@ -30,7 +30,8 @@ export function Manage({
   const ask = useDecision()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const allowed = projectChanges(p.id, useSellerAuctions(p.owner.id).data)
+  const { data, error: auctionError } = useSellerAuctions(p.owner.id)
+  const allowed = projectChanges(p.id, data)
   const path = '/projects/' + encodeURIComponent(p.id)
   async function remove() {
     if (
@@ -40,6 +41,7 @@ export function Manage({
       })) === null
     )
       return
+    setError('')
     setBusy(true)
     try {
       await apiRequest(path, { method: 'DELETE' })
@@ -50,7 +52,7 @@ export function Manage({
     }
   }
   return (
-    <div className="mp-actions">
+    <div className="mp-actions project-actions">
       <strong className={'mini-tag mp-' + p.status}>{projectStatusLabel(p.status)}</strong>
       {view && (
         <Link className="link-arrow project-link" href={path + '?mine=1'}>
@@ -62,7 +64,7 @@ export function Manage({
           Edit
         </Link>
       )}
-      <SellerAuctionAction project={p} />
+      <SellerAuctionAction project={p} data={data} error={auctionError} />
       {allowed.remove && !p.sale && (
         <button className="link-button mp-delete" aria-busy={busy} disabled={busy} onClick={remove}>
           Delete

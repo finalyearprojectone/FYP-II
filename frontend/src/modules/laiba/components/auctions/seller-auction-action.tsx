@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { useSellerAuctions } from '../../hooks/use-auction'
+import type { useSellerAuctions } from '../../hooks/use-auction'
 import { canUnlist, isReleased, sellerAction, type SaleState, type SellerAction } from '../../utils/auctions'
 import { NormalListing, ProjectListing } from './released-project'
 import './auctions.css'
@@ -19,8 +19,7 @@ export function SellerActionView({ action }: { action: SellerAction }) {
 }
 
 /** "Set to Auction", or the current auction state, beside View and Edit on a My Projects card. */
-export function SellerAuctionAction({ project }: { project: { id: string; title: string; status: string; sale?: SaleState | null; owner: { id: string } } }) {
-  const { data, error } = useSellerAuctions(project.owner.id)
+export function SellerAuctionAction({ project, data, error }: Pick<ReturnType<typeof useSellerAuctions>, 'data' | 'error'> & { project: { id: string; title: string; status: string; sale?: SaleState | null; owner: { id: string } } }) {
   if (error) return <small className="muted-copy seller-auction-note">Auction status unavailable</small>
   if (!data) return null
   const auction = data.find((item) => item.projectId === project.id)

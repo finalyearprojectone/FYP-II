@@ -1,5 +1,5 @@
 'use client'
-import { createContext, useContext, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 type Question = { title: string; action: string; field?: string; max?: number; min?: number }
 const Context = createContext<(q: Question) => Promise<string | null>>(async () => null)
@@ -8,7 +8,7 @@ export function Decisions({ children }: { children: ReactNode }) {
   const modal = useRef<HTMLDialogElement>(null)
   const resolve = useRef<(value: string | null) => void>(() => {})
   const [q, set] = useState<Question>()
-  function ask(question: Question) {
+  const ask = useCallback((question: Question) => {
     set(question)
     return new Promise<string | null>((done) => {
       resolve.current = done
@@ -20,7 +20,7 @@ export function Decisions({ children }: { children: ReactNode }) {
         }
       })
     })
-  }
+  }, [])
   return (
     <Context.Provider value={ask}>
       {children}

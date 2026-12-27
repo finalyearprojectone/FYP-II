@@ -6,7 +6,7 @@ import { useSignOut } from '@/modules/fatima/components/use-sign-out'
 import { ProfileMenu } from './profile-menu'
 import { SiteFooter } from './site-footer'
 import { AdminLayout } from '@/modules/fatima/components/admin-sidebar'
-import Link from 'next/link'
+import Link, { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useEffect, useRef } from 'react'
 import useSWR from 'swr'
@@ -26,6 +26,11 @@ export function Brand({ signedIn = false, admin = false }: { signedIn?: boolean;
   )
 }
 type Session = { data: { user: { id: string; name: string; imageUrl: string | null; role: string } } }
+function NavigationLabel({ label }: { label: string }) {
+  const { pending } = useLinkStatus()
+  return pending ? <span className="navigation-pending" role="status">{label}...</span> : <>{label}</>
+}
+
 export function AppNavigation({ children }: { children: React.ReactNode }) {
   const path = usePathname()
   const [open, setOpen] = useState(false)
@@ -103,7 +108,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
         onClick={() => setOpen(false)}
       >
         {href === '/assistant' && <Bot size={16} />}
-        {label}
+        <NavigationLabel label={label} />
       </Link>
     ))
   }

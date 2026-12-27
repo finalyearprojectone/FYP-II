@@ -81,7 +81,35 @@
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
-.mp .mp-actions .mp-delete { margin-left: auto; }
+
+.mp .project-actions.mp-actions {
+  width: 100%;
+  justify-content: space-between;
+  column-gap: clamp(20px, 5%, 48px);
+}
+.project-actions > :is(.mini-tag, small, div, p) {
+  overflow-wrap: anywhere;
+}
+.mp .project-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 8px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  background: color-mix(in srgb, currentColor 6%, var(--card));
+  font-size: 13px;
+  font-weight: 700;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.mp .project-actions > button:is(:hover,:focus-visible) {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 12%, var(--card));
+}
 .mp .mp-actions :is(a,button) { min-height: 40px; }
 .mp .mp-actions .mini-tag { font-size: 11px; }
 .mp .mp-actions .mp-APPROVED { background: color-mix(in srgb,var(--teal) 10%,var(--card)); }

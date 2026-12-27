@@ -153,30 +153,35 @@ export default function AdminPage() {
   const reports = useList<Report>('/admin/reports?status=' + reportStatus, !!stats.data)
   const users = useList<User>('/users?limit=100' + filters, !!stats.data)
   const challenges = useList<Challenge>('/admin/challenges?list=all', !!stats.data)
-  const [saving, setSaving] = useState(false)
+  const [pendingAction, setPendingAction] = useState('')
+  const saving = !!pendingAction
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(''), 4500)
     return () => clearTimeout(timer)
   }, [notice])
-  async function update(path: string, body: unknown) {
+  async function update(path: string, body: { status?: string; [key: string]: unknown }) {
     if (saving) return
-    setSaving(true)
+    const target = path.replace(/^\/admin/, '').split('/').slice(1, 3).join('/')
+    setPendingAction(body.status ? target + '/' + body.status : target)
     setError('')
     setNotice('')
     try {
       await apiRequest(path, { method: 'PATCH', body: JSON.stringify(body) })
-      setNotice('Changes saved.')
+      setNotice(body.suspended !== undefined ? (body.suspended ? 'Account suspended.' : 'Access restored.')
+        : body.hidden !== undefined ? (body.hidden ? 'Content hidden.' : 'Content restored.')
+        : body.status ? 'Status updated to ' + body.status.toLowerCase() + '.' : 'Changes saved.')
       const changed = path.startsWith('/users/') ? [users, stats]
         : path.startsWith('/admin/projects/') ? [projects, reports, stats]
         : path.startsWith('/admin/reports/') ? [reports, stats]
         : [reports, challenges]
-      await Promise.all(changed.map((item) => item.mutate()))
+      const refreshed = await Promise.allSettled(changed.map((item) => item.mutate()))
+      if (refreshed.some(result => result.status === 'rejected' || !result.value))
+        setError('Changes saved. Some lists could not refresh. Reload to see the latest data.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Action failed.')
-      await Promise.all([projects.mutate(), reports.mutate(), challenges.mutate(), users.mutate(), stats.mutate()])
     } finally {
-      setSaving(false)
+      setPendingAction('')
     }
   }
   async function reject({ id, updatedAt }: Pick<Project, 'id' | 'updatedAt'>) {
@@ -196,7 +201,7 @@ export default function AdminPage() {
     return (
       <button
         className="button button-secondary"
-        disabled={saving}
+        disabled={saving} aria-busy={pendingAction === kind + '/' + item.id}
         onClick={() => update('/admin/' + kind + '/' + item.id + '/moderation', { hidden: !item.hidden })}
       >
         {item.hidden ? 'Restore' : 'Hide'}
@@ -301,12 +306,12 @@ export default function AdminPage() {
                 </span>
               </div>
               <div className="admin-actions">
-                {project.status !== 'REJECTED' && <button disabled={saving} className="button button-secondary" onClick={() => reject(project)}>
+                {project.status !== 'REJECTED' && <button disabled={saving} aria-busy={pendingAction === 'projects/' + project.id + '/REJECTED'} className="button button-secondary" onClick={() => reject(project)}>
                   Reject
                 </button>}
                 {project.status !== 'APPROVED' && <button
                   className="button button-primary"
-                  disabled={saving}
+                  disabled={saving} aria-busy={pendingAction === 'projects/' + project.id + '/APPROVED'}
                   onClick={() => update(`/admin/projects/${project.id}/status`, { status: 'APPROVED', expectedUpdatedAt: project.updatedAt })}
                 >
                   Approve
@@ -362,27 +367,27 @@ export default function AdminPage() {
                 {report.comment && visibility('comments', report.comment)}
                 {report.challenge && visibility('challenges', report.challenge)}
                 {report.project?.status === 'APPROVED' && (
-                  <button disabled={saving} className="link-button" onClick={() => reject(report.project!)}>
+                  <button disabled={saving} aria-busy={pendingAction === 'projects/' + report.project!.id + '/REJECTED'} className="link-button" onClick={() => reject(report.project!)}>
                     Reject listing
                   </button>
                 )}
               </div>
               {['OPEN', 'REVIEWED'].includes(report.status) && (
                 <div className="admin-actions report-actions">
-                  {report.status === "OPEN" && <button className="button button-secondary" disabled={saving}
+                  {report.status === "OPEN" && <button className="button button-secondary" disabled={saving} aria-busy={pendingAction === 'reports/' + report.id + '/REVIEWED'}
                     onClick={() => update("/admin/reports/" + report.id + "/status", { status: "REVIEWED" })}>
                     Mark reviewed
                   </button>}
                   <button
                     className="button button-secondary"
-                    disabled={saving}
+                    disabled={saving} aria-busy={pendingAction === 'reports/' + report.id + '/DISMISSED'}
                     onClick={() => update(`/admin/reports/${report.id}/status`, { status: 'DISMISSED' })}
                   >
                     Dismiss
                   </button>
                   <button
                     className="button button-primary"
-                    disabled={saving}
+                    disabled={saving} aria-busy={pendingAction === 'reports/' + report.id + '/RESOLVED'}
                     onClick={() => update(`/admin/reports/${report.id}/status`, { status: 'RESOLVED' })}
                   >
                     Resolve
@@ -458,7 +463,7 @@ export default function AdminPage() {
                             if ((await ask({ title: title + user.name + '?', action })) !== null)
                               update('/users/' + user.id + '/suspension', { suspended: !user.isSuspended })
                           }}
-                          disabled={saving}
+                          disabled={saving} aria-busy={pendingAction === 'users/' + user.id}
                         >
                           {user.isSuspended ? 'Restore access' : 'Suspend'}
                         </button>

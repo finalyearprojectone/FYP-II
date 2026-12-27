@@ -11,7 +11,8 @@ type Result = { data: { items: Notice[]; unread: number; more: boolean } }
 
 export function NotificationBell({ userId }: { userId: string }) {
   const panel = useRef<HTMLDialogElement>(null)
-  const [saving, setSaving] = useState(false)
+  const [active, setActive] = useState('')
+  const saving = !!active
   const [failed, setFailed] = useState(false)
   const [limit, setLimit] = useState(40)
   const { mutate: revalidate } = useSWRConfig()
@@ -33,7 +34,8 @@ export function NotificationBell({ userId }: { userId: string }) {
 
   async function mark(item?: Notice, toggle = false) {
     setFailed(false)
-    setSaving(true)
+    if (saving) return
+    setActive(item ? (toggle ? 'toggle-' : 'open-') + item.id : 'all')
     try {
       const path = item ? encodeURIComponent(item.id) + (toggle && item.readAt ? '/unread' : '/read') : 'read-all'
       const result = await apiRequest<{ data: { href: string } }>('/notifications/' + path, { method: 'PATCH' })
@@ -49,7 +51,7 @@ export function NotificationBell({ userId }: { userId: string }) {
     } catch {
       setFailed(true)
     } finally {
-      setSaving(false)
+      setActive('')
     }
   }
 
@@ -72,20 +74,20 @@ export function NotificationBell({ userId }: { userId: string }) {
           </div> : <>
             <div className="notice-tools">
               <strong>{count ? count + ' unread' : 'All caught up'}</strong>
-              <button className="link-button" disabled={saving || !count} onClick={() => mark()}>Mark all as read</button>
+              <button className="link-button" aria-busy={active === 'all'} disabled={saving || !count} onClick={() => mark()}>Mark all as read</button>
             </div>
             {data.data.items.map(item => {
               const [Icon] = noticeType(item.kind)
               const label = item.readAt ? 'Mark as unread' : 'Mark as read'
               return <div className="notice-row" key={item.id} data-unread={!item.readAt}>
-                <button disabled={saving} className="notice-item" onClick={() => mark(item)}>
+                <button aria-busy={active === 'open-' + item.id} disabled={saving} className="notice-item" onClick={() => mark(item)}>
                   <Icon aria-hidden="true" />
                   <span>{item.title}</span>
                   <small>{item.readAt ? 'Read' : 'Unread'} · <time dateTime={item.createdAt}>
                     {new Date(item.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
                   </time></small>
                 </button>
-                <button className="notice-toggle" disabled={saving} aria-label={label + ' · ' + item.title}
+                <button className="notice-toggle" aria-busy={active === 'toggle-' + item.id} disabled={saving} aria-label={label + ' · ' + item.title}
                   title={label} onClick={() => mark(item, true)}>
                   {item.readAt ? <Circle size={16} /> : <Check size={18} />}
                 </button>

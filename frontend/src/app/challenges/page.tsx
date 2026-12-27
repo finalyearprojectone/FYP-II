@@ -5,7 +5,7 @@ import { EmptyResults, Filters, Pager, Skeleton } from '@/components/discovery'
 import { Plus } from 'lucide-react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { Suspense } from 'react'
+import { Suspense, useState, useEffect } from 'react'
 import useSWR from 'swr'
 import { ChallengeCard } from '@/modules/rabia/components/challenge-card'
 import { listChallengeCategories, listChallenges } from '@/modules/rabia/services/challenges'
@@ -15,6 +15,18 @@ export default function ChallengesPage() {
 
 const sorts = { latest: 'Latest', oldest: 'Oldest', votes: 'Most upvoted', comments: 'Most commented',
   fewest: 'Fewest comments', active: 'Recently active', views: 'Most viewed' }
+
+function DiscussionSearch({ query, search }: { query: string; search: (q: string) => void }) {
+  const [text, setText] = useState(query)
+  useEffect(() => setText(query), [query])
+  useEffect(() => {
+    if (text === query) return
+    const timer = setTimeout(() => search(text), 220)
+    return () => clearTimeout(timer)
+  }, [text, query, search])
+  return <input maxLength={100} value={text} onChange={event => setText(event.target.value)}
+    placeholder="Search by question or issue" />
+}
 
 function Board() {
   const params = useSearchParams()
@@ -61,14 +73,7 @@ function Board() {
         <Filters>
           <label>
             Search discussions
-            <input
-              maxLength={100}
-              value={query}
-              onChange={(event) => {
-                update({ q: event.target.value })
-              }}
-              placeholder="Search by question or issue"
-            />
+            <DiscussionSearch query={query} search={q => update({ q })} />
           </label>
           <label>
             Category

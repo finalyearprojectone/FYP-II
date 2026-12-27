@@ -142,3 +142,5 @@ button[aria-busy=true]::after, :is(.listing-grid,.challenge-grid)[aria-busy=true
   to { transform: translateX(30%) scaleX(.4); }
 }
 @keyframes wait-enter { from { opacity: .78; translate: 0 4px; } }
+
+.navigation-pending { cursor: progress; color: var(--accent); }

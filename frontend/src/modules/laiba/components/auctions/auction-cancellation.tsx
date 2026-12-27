@@ -93,7 +93,9 @@ export function CancellationRequests() {
   const ask = useDecision()
   const [all, setAll] = useState(false)
   const [page, setPage] = useState(1)
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState('')
+  const [notice, setNotice] = useState('')
+  const busy = !!pending
   const [error, setError] = useState('')
   const { data, error: failed, mutate } = useSWR(['/auctions', 'cancellations', all, page], () =>
     apiRequest<CancellationList>(`/auctions/cancellations?page=${page}${all ? '' : '&status=PENDING'}`),
@@ -105,15 +107,17 @@ export function CancellationRequests() {
       action: approve ? 'Approve cancellation' : 'Reject request', field: 'Reason for this decision', min: 5, max: 1000,
     })
     if (note === null) return
-    setBusy(true)
+    if (busy) return
+    setNotice('')
+    setPending(decision + id)
     setError('')
     try {
       await apiRequest(`/auctions/cancellations/${encodeURIComponent(id)}/decision`, { method: 'POST', body: JSON.stringify({ decision, note }) })
+      setNotice(approve ? 'Cancellation approved.' : 'Cancellation rejected.')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The decision could not be saved.')
     } finally {
-      setBusy(false)
-      await mutate()
+      try { await mutate() } finally { setPending('') }
     }
   }
   return (
@@ -125,6 +129,7 @@ export function CancellationRequests() {
       {failed && !data && <p className="status-box" role="alert">Requests could not load. <button className="link-button" onClick={() => mutate()}>Retry</button></p>}
       {!data && !failed && <p className="muted-copy" role="status">Loading requests…</p>}
       {data?.data.length === 0 && <p className="muted-copy">{all ? 'No cancellation requests yet.' : 'No requests are waiting.'}</p>}
+      {notice && <p role="status">{notice}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {data?.data.map((request) => (
         <article key={request.id}>
@@ -135,8 +140,8 @@ export function CancellationRequests() {
           <CancellationRecord request={request} />
           {request.status === 'PENDING' && (
             <div className="review-actions">
-              <button type="button" className="button button-secondary" disabled={busy} onClick={() => decide(request.id, 'APPROVE')}>Approve cancellation</button>
-              <button type="button" className="button button-secondary" disabled={busy} onClick={() => decide(request.id, 'REJECT')}>Reject request</button>
+              <button type="button" className="button button-secondary" aria-busy={pending === 'APPROVE' + request.id} disabled={busy} onClick={() => decide(request.id, 'APPROVE')}>Approve cancellation</button>
+              <button type="button" className="button button-secondary" aria-busy={pending === 'REJECT' + request.id} disabled={busy} onClick={() => decide(request.id, 'REJECT')}>Reject request</button>
             </div>
           )}
         </article>

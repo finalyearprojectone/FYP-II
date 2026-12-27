@@ -90,7 +90,9 @@ function AuctionReports() {
 
 function ReportReview({ id, heading = false, onDecided }: { id: string; heading?: boolean; onDecided: () => Promise<unknown> }) {
   const ask = useDecision()
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState('')
+  const [notice, setNotice] = useState('')
+  const busy = !!pending
   const [error, setError] = useState('')
   const [days, setDays] = useState(7)
   const { data: report, error: failed, mutate } = useSWR(['/auctions', 'reports', 'one', id], () =>
@@ -99,29 +101,31 @@ function ReportReview({ id, heading = false, onDecided }: { id: string; heading?
   if (failed && !report) return <p className="status-box" role="alert">This report could not load. <button className="link-button" onClick={() => mutate()}>Retry</button></p>
   if (!report) return <Rows label="Loading report…" count={2} />
 
-  async function run(work: () => Promise<unknown>) {
-    setBusy(true)
+  async function run(action: string, work: () => Promise<unknown>) {
+    if (busy) return
+    setNotice('')
+    setPending(action)
     setError('')
     try {
       await work()
+      setNotice(action === 'suspend' ? 'Account suspended.' : 'Decision saved.')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The decision could not be saved.')
     } finally {
-      setBusy(false)
-      await Promise.all([mutate(), onDecided()])
+      try { await Promise.all([mutate(), onDecided()]) } finally { setPending('') }
     }
   }
   async function decide(action: ReportAction) {
     const note = await ask({ title: actionLabel[action] + (action === 'BIDDING_RESTRICTION' ? ` for ${days} days` : '') + '?', action: 'Record decision', field: 'Reason for this decision', min: 5, max: 1000 })
     if (note === null) return
-    await run(() => apiRequest(`/auctions/reports/${encodeURIComponent(id)}/decisions`, {
+    await run(action, () => apiRequest(`/auctions/reports/${encodeURIComponent(id)}/decisions`, {
       method: 'POST', body: JSON.stringify({ action, note, ...(action === 'BIDDING_RESTRICTION' && { days }) }),
     }))
   }
   async function suspend() {
     if ((await ask({ title: `Suspend ${report!.winner.name}? They will be signed out and cannot sign in.`, action: 'Suspend account' })) === null) return
     // The existing account administration endpoint, with its own authorization and notifications.
-    await run(() => apiRequest(`/users/${encodeURIComponent(report!.winner.id)}/suspension`, { method: 'PATCH', body: JSON.stringify({ suspended: true }) }))
+    await run('suspend', () => apiRequest(`/users/${encodeURIComponent(report!.winner.id)}/suspension`, { method: 'PATCH', body: JSON.stringify({ suspended: true }) }))
   }
   const released = dealReleased(report.deal)
   const actions = reportActions({ ...report, dealFailed: releasable(report.deal, Date.now()), released })
@@ -150,14 +154,15 @@ function ReportReview({ id, heading = false, onDecided }: { id: string; heading?
           )}
           <div className="review-actions">
             {actions.map((action) => (
-              <button key={action} type="button" className="button button-secondary" disabled={busy} onClick={() => decide(action)}>{actionLabel[action]}</button>
+              <button key={action} type="button" className="button button-secondary" aria-busy={pending === action} disabled={busy} onClick={() => decide(action)}>{actionLabel[action]}</button>
             ))}
             {escalated && !report.winner.isSuspended && (
-              <button type="button" className="button button-secondary" disabled={busy} onClick={suspend}>Suspend account</button>
+              <button type="button" className="button button-secondary" aria-busy={pending === 'suspend'} disabled={busy} onClick={suspend}>Suspend account</button>
             )}
           </div>
         </>
       )}
+      {notice && <p role="status">{notice}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <details>
         <summary>Bid history ({report.deal.auction.bids.length})</summary>

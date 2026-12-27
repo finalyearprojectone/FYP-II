@@ -53,7 +53,6 @@
 .history-filters button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .history-cover { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; }
 
-.mp .listing-card .mp-actions:has(.seller-auction) { column-gap: 9px; }
 .mp-actions .seller-auction { white-space: nowrap; }
 .mp-actions .seller-auction[data-live] { color: var(--teal); }
 .mp-actions .seller-auction-note { flex-basis: 100%; order: 1; }

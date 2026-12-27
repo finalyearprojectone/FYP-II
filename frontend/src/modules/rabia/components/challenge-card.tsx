@@ -55,32 +55,32 @@ export function SaveChallenge({ challenge }: { challenge: ChallengeSummary }) {
     if (!user) return window.location.assign('/sign-in')
     const key = user + ':' + challenge.id
     if (pending.has(key)) return
-    if (!data) return mutate()
     pending.add(key)
     setBusy(true)
     setFailure(false)
-    const change = (remove: boolean) => (current?: Saved) => {
-      const others = (current ?? data).data.filter(row => row.id !== challenge.id)
-      return { data: remove ? others : [challenge, ...others] }
-    }
     try {
-      await mutate(change(saved), { revalidate: false })
+      if (!data) {
+        await mutate()
+        return
+      }
       await apiRequest('/challenges/' + encodeURIComponent(challenge.id) + '/saved', { method: saved ? 'DELETE' : 'PUT' })
+      await mutate((current?: Saved) => {
+        const others = (current ?? data).data.filter(row => row.id !== challenge.id)
+        return { data: saved ? others : [challenge, ...others] }
+      }, { revalidate: false })
     } catch {
-      await mutate(change(!saved), { revalidate: false })
       setFailure(true)
     } finally {
       pending.delete(key)
-      if (!pending.size) void mutate()
       setBusy(false)
     }
   }
   return <div className="challenge-save">
     <span>{challenge._count.challengeViews ?? 0} views</span>
     <button type="button" className="link-button" aria-pressed={saved} onClick={toggle}
-      disabled={busy || (!!user && !data && !error)}>
+      aria-busy={busy} disabled={busy || (!!user && !data && !error)}>
       {saved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
-      {error && !data ? 'Retry saved status' : saved ? 'Remove from saved' : 'Save challenge'}
+      {busy ? 'Updating...' : error && !data ? 'Retry saved status' : saved ? 'Remove from saved' : 'Save challenge'}
     </button>
     {failure && <span role="alert">Could not update saved challenges. Try again.</span>}
   </div>

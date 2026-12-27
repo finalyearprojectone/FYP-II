@@ -126,10 +126,16 @@ function Inbox() {
   const [cursors, setCursors] = useState<string[]>([])
   const page = cursors.length + 1
   const before = cursors.at(-1)
+  const [sentTo, setSentTo] = useState('')
   const [sending, setSending] = useState(false)
   const router = useRouter()
   const [selectedId, setSelectedId] = useState(params.get('thread') ?? '')
   const [body, setBody] = useState('')
+  useEffect(() => {
+    if (!sentTo) return
+    const timer = setTimeout(() => setSentTo(''), 3000)
+    return () => clearTimeout(timer)
+  }, [sentTo])
   const [errorMessage, setErrorMessage] = useState('')
   const { mutate: globalMutate } = useSWRConfig()
   const {
@@ -271,7 +277,10 @@ function Inbox() {
       return
     }
     setCursors([])
-    if (id !== activeConversationId) setBody('')
+    if (id !== activeConversationId) {
+      setSentTo('')
+      setBody('')
+    }
     setErrorMessage('')
     setSelectedId(id)
     router.replace('/messages?thread=' + encodeURIComponent(id), { scroll: false })
@@ -281,15 +290,18 @@ function Inbox() {
     setErrorMessage('')
     if (!activeConversationId || voiceBusy || body.length > 5000 || sending || !body.trim()) return
     setSelectedId(activeConversationId)
+    setSentTo('')
+    setErrorMessage('')
     setSending(true)
     try {
       await apiRequest(`/conversations/${encodeURIComponent(activeConversationId)}/messages`, {
         method: 'POST',
         body: JSON.stringify({ body, replyToId: reply?.id }),
       })
+      setSentTo(activeConversationId)
       setBody('')
       setReply(undefined)
-      await refresh()
+      await refresh().catch(() => setErrorMessage('Message sent. Refresh the conversation to see it.'))
     } catch (failure) {
       setErrorMessage(failure instanceof Error ? failure.message : 'Message could not be sent.')
     } finally {
@@ -454,7 +466,7 @@ function Inbox() {
                         }
                       }}
                       value={body}
-                      onChange={(event) => setBody(event.target.value)}
+                      onChange={(event) => { setSentTo(''); setBody(event.target.value) }}
                       placeholder="Write a message…"
                     />
                     <VoiceControls key={selected.id} thread={selected.id} replyToId={reply?.id} sent={() => setReply(undefined)} busy={setVoiceBusy} error={setErrorMessage}
@@ -464,6 +476,7 @@ function Inbox() {
                     </button>
                   </form>
                   {body.length > 5000 && <p role="alert">Shorten the message to 5,000 characters.</p>}
+                  {sentTo && sentTo === activeConversationId && !body && !errorMessage && <small role="status">Message sent.</small>}
                   {errorMessage && (
                     <p className="form-error" role="alert">
                       {errorMessage}

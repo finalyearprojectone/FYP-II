@@ -88,13 +88,14 @@ export function CommentThread({ comments, path, userId, likes, refreshLikes, rep
       title: counts.has(id) ? 'Delete this comment and all its replies?' : 'Delete this ' + (item.parentId ? 'reply?' : 'comment?'),
       action: 'Confirm deletion',
     })) === null) return
-    setBusy(id)
+    setBusy(action + ':' + id)
     setError(undefined)
     setNotice('')
     const url = path + '/comments/' + encodeURIComponent(id)
     try {
       if (action === 'like') {
         await apiRequest(url + '/votes', { method: liked.has(id) ? 'DELETE' : 'PUT' })
+        setNotice(liked.has(id) ? 'Like removed.' : 'Comment liked.')
         await refreshLikes()
         return
       }
@@ -145,13 +146,13 @@ export function CommentThread({ comments, path, userId, likes, refreshLikes, rep
         {!editing && <p>{item.body}</p>}
         <div className="thread-actions">
           {userId ? <>
-            <button disabled={!!busy || !likes} aria-pressed={liked.has(id)} onClick={() => change(item, 'like')}>
+            <button aria-busy={busy === 'like:' + id} disabled={!!busy || !likes} aria-pressed={liked.has(id)} onClick={() => change(item, 'like')}>
               <ThumbsUp size={15} aria-hidden="true" />Like{item._count.votes > 0 && ' · ' + item._count.votes}
             </button>
             <button disabled={!!busy} onClick={() => start(false)}>Reply</button>
             {userId === author.id ? <>
               <button disabled={!!busy} onClick={() => start(true)}>Edit</button>
-              <button disabled={!!busy} onClick={() => change(item, 'delete')}>Delete</button>
+              <button aria-busy={busy === 'delete:' + id} disabled={!!busy} onClick={() => change(item, 'delete')}>Delete</button>
             </> : <button onClick={() => report(id)}>Report</button>}
           </> : <>
             <span>{item._count.votes} {item._count.votes === 1 ? 'like' : 'likes'}</span>
@@ -168,7 +169,7 @@ export function CommentThread({ comments, path, userId, likes, refreshLikes, rep
             <textarea autoFocus name="body" className="form-control" required minLength={2} maxLength={3000}
               defaultValue={editing ? item.body : ''} placeholder="Write a reply…" />
           </label>
-          <button className="button button-primary" aria-busy={busy === id} disabled={!!busy}>{editing ? 'Save comment' : 'Post reply'}</button>
+          <button className="button button-primary" aria-busy={busy === (editing ? 'edit:' : 'reply:') + id} disabled={!!busy}>{editing ? 'Save comment' : 'Post reply'}</button>
           <button type="button" disabled={!!busy} className="link-button" onClick={() => setComposer(undefined)}>Cancel</button>
         </form>}
         {count > 0 && <button className="thread-toggle" aria-expanded={expanded} onClick={() => {

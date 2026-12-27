@@ -2,7 +2,7 @@
 import { projectStatusLabel } from '@/modules/laiba/utils/auctions'
 import { WaitStatus } from '@/components/loading'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useMemo, useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { Plus } from 'lucide-react'
 import { Pager, Skeleton } from '@/components/discovery'
@@ -17,11 +17,12 @@ export function Browse({ mine = false, spotlight = false }: { mine?: boolean; sp
   const { user, loading } = useViewer()
   const [notice, setNotice] = useState('')
   const [filters, set] = useState(initial)
-  const [query, setQuery] = useState('')
+  const [draft, setDraft] = useState({ q: '', min: '', max: '' })
   useEffect(() => {
-    const t = setTimeout(() => set((old) => (old.q === query ? old : { ...old, q: query, page: 1 })), 250)
+    const t = setTimeout(() => set((old) => (old.q === draft.q && old.min === draft.min && old.max === draft.max
+      ? old : { ...old, ...draft, page: 1 })), 220)
     return () => clearTimeout(t)
-  }, [query])
+  }, [draft])
   useEffect(() => {
     if (mine) {
       setNotice(sessionStorage.getItem('listing-result') ?? '')
@@ -33,13 +34,36 @@ export function Browse({ mine = false, spotlight = false }: { mine?: boolean; sp
   const tags = useSWR(
     spotlight || (mine && !student) ? null : ['project-tags', mine ? user?.id : 'public'],
     () => apiRequest<{ data: string[] }>(mine ? '/projects/mine/technologies' : '/projects/technologies'),
-    { dedupingInterval: 0 },
   )
   const { data, error, isLoading, mutate } = useSWR(
     !mine || student ? ['market', mine ? user?.id : 'public', filters, spotlight] : null,
     () => listProjects({ ...filters, mine, limit: spotlight ? 3 : 12 }),
-    { keepPreviousData: true, shouldRetryOnError: false, dedupingInterval: 0 },
+    { keepPreviousData: true, shouldRetryOnError: false, dedupingInterval: 500 },
   )
+  const cards = useMemo(() => {
+    if (!data) return null
+    return data.data.map((p) => (
+      <ProjectCard key={p.id} project={p}>
+        {mine ? (
+          <>
+            {p.status === 'REJECTED' && p.rejectionReason && (
+              <p role="note">{p.rejectionReason}</p>
+            )}
+            <Manage
+              project={p}
+              view
+              deleted={() => {
+                setNotice('Project deleted.')
+                if (filters.page > 1 && data.data.length === 1)
+                  set({ ...filters, page: filters.page - 1 })
+                else void mutate()
+              }}
+            />
+          </>
+        ) : undefined}
+      </ProjectCard>
+    ))
+  }, [data, filters, mine, mutate])
   if (mine && !student)
     return loading ? (
       <Skeleton />
@@ -47,16 +71,18 @@ export function Browse({ mine = false, spotlight = false }: { mine?: boolean; sp
       <p className="status-box">A student account is required to manage listings.</p>
     )
   const field = (key: Exclude<keyof typeof initial, 'page' | 'q'>) => ({
-    value: filters[key],
-    onChange: (e: { target: { value: string } }) => set({ ...filters, page: 1, [key]: e.target.value }),
+    value: key === 'min' || key === 'max' ? draft[key] : filters[key],
+    onChange: (e: { target: { value: string } }) =>
+      key === 'min' || key === 'max' ? setDraft({ ...draft, [key]: e.target.value })
+        : set({ ...filters, ...draft, page: 1, [key]: e.target.value }),
   })
   const clear = () => {
-    setQuery('')
+    setDraft({ q: '', min: '', max: '' })
     set(initial)
   }
   const counts = data?.counts
   const filtered = !!(
-    query ||
+    draft.q ||
     filters.category ||
     filters.technology ||
     filters.status ||
@@ -121,8 +147,8 @@ export function Browse({ mine = false, spotlight = false }: { mine?: boolean; sp
           <input
             type="search"
             maxLength={100}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={draft.q}
+            onChange={(e) => setDraft({ ...draft, q: e.target.value })}
             placeholder="Title, feature or technology"
           />
         </label>
@@ -230,27 +256,7 @@ export function Browse({ mine = false, spotlight = false }: { mine?: boolean; sp
               />
             ) : (
               <div className="listing-grid" aria-busy={isLoading}>
-                {data.data.map((p) => (
-                  <ProjectCard key={p.id} project={p}>
-                    {mine ? (
-                      <>
-                        {p.status === 'REJECTED' && p.rejectionReason && (
-                          <p role="note">{p.rejectionReason}</p>
-                        )}
-                        <Manage
-                          project={p}
-                          view
-                          deleted={() => {
-                            setNotice('Project deleted.')
-                            if (filters.page > 1 && data.data.length === 1)
-                              set({ ...filters, page: filters.page - 1 })
-                            else void mutate()
-                          }}
-                        />
-                      </>
-                    ) : undefined}
-                  </ProjectCard>
-                ))}
+                {cards}
               </div>
             )}
             {!spotlight && (
