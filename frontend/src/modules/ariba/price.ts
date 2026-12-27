@@ -1,7 +1,9 @@
 const grouped = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 
+const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 export function projectPrice(value: string | number) {
-  return 'PKR ' + grouped.format(Number(value))
+  return 'PKR ' + money.format(Number(value))
 }
 
 // Keep fractional zeros and a trailing decimal point while typing.

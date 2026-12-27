@@ -1,6 +1,7 @@
 import { displayName } from '../validators/auth.validator.js'
 import { notify } from '../services/notifications.service.js'
 import { visibleComment } from '../../rabia/services/challenges.service.js'
+import { openToPublic } from '../../laiba/services/project-lock.service.js'
 import { photoRoutes } from './photo.routes.js'
 import { Router } from 'express'
 import { z } from 'zod'
@@ -20,7 +21,7 @@ userRoutes.get('/me/overview', requireAuth, asyncHandler(async (req, res) => {
     prisma.project.count({ where: { ownerId: id, status: 'PENDING' } }),
     prisma.auction.count({ where: { ...live, project: { ...live.project, ownerId: id } } }),
   ] : role === 'BUYER' ? [
-    prisma.project.count({ where: live.project }),
+    prisma.project.count({ where: { ...live.project, ...openToPublic } }),
     prisma.auction.count({ where: live }),
     prisma.auction.count({ where: { ...live, bids: { some: { bidderId: id } } } }),
   ] : [

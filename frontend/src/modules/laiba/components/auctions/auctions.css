@@ -1,0 +1,134 @@
+/* Auction pages. Colours, radii and type come from the shared design tokens. */
+.auction-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; }
+.auction-status[data-status='ACTIVE'] { color: var(--teal); }
+.auction-status[data-status='CANCELLED'] { color: var(--danger); }
+
+.auction-countdown { display: flex; align-items: center; gap: 10px; }
+.auction-countdown svg { flex-shrink: 0; color: var(--muted); }
+.auction-countdown strong { display: block; font-variant-numeric: tabular-nums; }
+.auction-countdown small { color: var(--muted); font-size: 13px; }
+.auction-countdown[data-soon] :is(strong, svg) { color: var(--warm); }
+
+.auction-side { display: grid; gap: 16px; align-content: start; }
+.auction-price { display: grid; gap: 4px; }
+.auction-price strong { font-size: clamp(24px, 4vw, 30px); line-height: 1.2; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.auction-side .bid-form { margin-top: 0; grid-template-columns: minmax(0, 1fr); }
+.auction-side .bid-form .button { width: 100%; }
+.bid-terms { grid-column: 1 / -1; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+.bid-history { display: grid; gap: 14px; }
+.bid-history-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bid-rows { list-style: none; margin: 0; padding: 0; }
+.bid-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.bid-rows li:last-child { border-bottom: 0; }
+.bid-rows li[data-highest] { border: 1px solid color-mix(in srgb, var(--teal) 35%, var(--line)); border-radius: 14px; background: color-mix(in srgb, var(--teal) 7%, var(--card)); margin-bottom: 6px; }
+.bid-rows .person { overflow-wrap: anywhere; }
+.bid-rows time { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.bid-row-amount { display: grid; justify-items: end; gap: 2px; font-variant-numeric: tabular-nums; }
+.bid-rows li[data-highest] .bid-row-amount strong { font-size: 18px; }
+.bid-highest { display: inline-flex; align-items: center; gap: 5px; color: var(--teal); font-size: 12px; font-weight: 700; }
+
+.prompt.commitment { width: min(540px, 94%); max-height: 90dvh; overflow-y: auto; }
+.commitment-text { display: grid; gap: 10px; padding: 14px; border-radius: 12px; background: var(--background); font-size: 14px; line-height: 1.55; }
+:is(.prompt.commitment, .shell) .form-stack .commitment-check { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; }
+:is(.prompt.commitment, .shell) .form-stack .commitment-check input { margin: 0; width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; }
+
+.auction-rules { color: var(--muted); font-size: 14px; }
+.auction-rules summary { font-weight: 700; cursor: pointer; }
+.auction-rules .commitment-text { margin-top: 10px; }
+
+.terms-page section { margin-top: 32px; scroll-margin-top: 96px; line-height: 1.65; }
+.terms-page h2 { margin: 0 0 10px; font-size: 22px; }
+.terms-page section :is(p, ul) { margin: 0 0 12px; }
+.terms-page section ul { padding-left: 22px; list-style: disc; }
+.terms-page section li { margin-bottom: 6px; }
+.terms-page h3 { margin: 18px 0 8px; font-size: 17px; }
+.terms-page nav { margin-top: 24px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.terms-page nav ol { margin: 0; padding-left: 26px; list-style: decimal; columns: 2; column-gap: 32px; }
+.terms-page nav li { break-inside: avoid; }
+.terms-page nav a { display: block; padding: 5px 0; font-weight: 600; font-size: 14px; }
+
+.history-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.history-filters button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--foreground); font-weight: 600; font-size: 14px; }
+.history-filters button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.history-cover { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; }
+
+.mp .listing-card .mp-actions:has(.seller-auction) { column-gap: 9px; }
+.mp-actions .seller-auction { white-space: nowrap; }
+.mp-actions .seller-auction[data-live] { color: var(--teal); }
+.mp-actions .seller-auction-note { flex-basis: 100%; order: 1; }
+.sale-badge { width: fit-content; padding: 6px 12px; border-radius: 999px; background: var(--danger); color: var(--card); font-size: 12px; letter-spacing: 0.03em; }
+/* Reserved, locked and waiting for a release each differ from the final SOLD OUT. */
+.sale-badge[data-sale="AWAITING_WINNER"] { background: var(--warm); }
+.sale-badge[data-sale="DEAL_LOCKED"] { background: var(--accent); }
+.sale-badge[data-sale="DEAL_FAILED"] { background: var(--muted); }
+.cover > .sale-badge { position: absolute; right: 12px; bottom: 12px; z-index: 1; }
+
+/* Results, reports and administrator review */
+.auction-cancellation, .cancellation-requests, .cancellation-requests article { display: grid; gap: 12px; }
+.auction-cancellation { justify-items: start; }
+.cancellation-requests { margin: 24px 0 36px; }
+.cancellation-requests article { padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.cancellation-requests :is(h2, h3, p) { margin: 0; }
+.auction-outcome, .auction-result, .auction-report { display: grid; gap: 8px; }
+.auction-outcome { padding: 14px; border-radius: 12px; background: var(--background); }
+main .auction-result { margin: 20px 0 28px; padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+.auction-result:is([data-status='AWAITING_RESPONSE'], [data-status='IN_PROGRESS']) { border-color: var(--accent); }
+.deal-timer { color: var(--warm); font-size: 18px; font-variant-numeric: tabular-nums; }
+.deal-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.deal-actions:empty { display: none; }
+.normal-listing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 14px; }
+.normal-listing p { flex-basis: 100%; margin: 0; color: var(--muted); }
+.normal-listing p strong { display: block; color: var(--teal); }
+.normal-listing[data-unlisted] p strong { color: var(--warm); }
+.mp-actions .normal-listing { flex-basis: 100%; order: 2; }
+.deal-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.deal-choices p { display: grid; gap: 4px; align-content: start; padding: 14px; border-radius: 12px; background: var(--background); font-size: 14px; }
+.deal-steps { margin: 0; padding-left: 22px; list-style: decimal; display: grid; gap: 6px; }
+.report-review h2 { margin: 14px 0 0; font-size: 20px; }
+.auction-outcome > strong, .history-outcome { font-weight: 700; }
+.history-outcome:is([data-outcome="SOLD_OUT"], [data-outcome="DEAL_LOCKED"], [data-outcome="DISPUTED"], [data-outcome="FAILED"]) { color: var(--danger); }
+.auction-outcome:is([data-outcome='SOLD_OUT'], [data-outcome='DEAL_LOCKED'], [data-outcome='DISPUTED'], [data-outcome='FAILED']) > strong { color: var(--danger); }
+.auction-result { gap: 14px; }
+.auction-result h2 { margin: 0; font-size: clamp(22px, 3vw, 28px); }
+.auction-result p { margin: 0; }
+:is(.auction-result, .report-review) dl { display: grid; gap: 8px; margin: 0; font-size: 14px; }
+:is(.auction-result, .report-review) dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; }
+:is(.auction-result, .report-review) dt { color: var(--muted); }
+:is(.auction-result, .report-review) dd { margin: 0; font-weight: 600; }
+.auction-result dd[data-late] { color: var(--warm); }
+.auction-report { gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.evidence-images { display: flex; flex-wrap: wrap; gap: 10px; }
+.evidence-images img { display: block; width: 120px; height: 90px; object-fit: cover; border: 1px solid var(--line); border-radius: 10px; }
+.report-chat { display: grid; gap: 10px; justify-items: start; }
+.report-chat :is(h3, p) { margin: 0; }
+.chat-transcript { width: 100%; max-height: 420px; overflow-y: auto; list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--background); }
+.chat-transcript li { display: grid; gap: 4px; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.chat-transcript li:last-child { border-bottom: 0; }
+.chat-transcript time { font-size: 12px; }
+.chat-transcript :is(p, small) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-transcript audio { width: min(320px, 100%); }
+.auction-report p { margin: 0; white-space: pre-wrap; }
+.report-rows, .action-log { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 12px; }
+.report-rows > li { border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.report-rows > li > button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 16px 18px; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.report-rows > li > button small { grid-column: 1 / -1; }
+.report-review { display: grid; gap: 14px; padding: 4px 18px 18px; }
+.report-review h3 { margin: 6px 0 0; font-size: 16px; }
+.report-people, .review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.review-actions { gap: 10px; }
+.report-details, .action-log p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-details { padding: 14px; border-radius: 12px; background: var(--background); }
+.action-log { margin: 0; }
+.action-log li { display: grid; gap: 2px; font-size: 14px; }
+.report-days { display: grid; gap: 6px; width: fit-content; font-size: 14px; font-weight: 600; }
+
+/* Once the columns stack, the price and bid box come before a possibly long history. */
+@media (max-width: 900px) {
+  .auction-layout .auction-side { order: -1; }
+}
+@media (max-width: 480px) {
+  .terms-page nav ol { columns: 1; }
+  .bid-rows li { grid-template-columns: minmax(0, 1fr); }
+  .bid-row-amount { justify-items: start; }
+}

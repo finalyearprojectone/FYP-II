@@ -12,6 +12,7 @@ import type {
   ProjectDetailsOutput,
   SearchProjectsOutput,
 } from '@/modules/laiba/types/assistant'
+import { formatPkr } from '@/modules/laiba/utils/auctions'
 import { safeInternalPath } from './markdown'
 
 // Tool parts as they arrive in a UI message (static tools are named "tool-<name>").
@@ -34,7 +35,7 @@ const TOOLS: Record<string, { running: string; done: string; icon: typeof Search
 }
 
 const amount = (value: string | number | null | undefined) =>
-  value === null || value === undefined ? null : Number(value).toLocaleString('en', { maximumFractionDigits: 2 })
+  value === null || value === undefined ? null : formatPkr(value)
 const date = (value: string) => new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
 function SafeLink({ href, children, className }: { href: string | null | undefined; children: ReactNode; className?: string }) {

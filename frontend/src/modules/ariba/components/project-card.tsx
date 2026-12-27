@@ -4,6 +4,7 @@ import { Avatar } from '@/components/avatar'
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { Badge, Cover } from '@/components/discovery'
+import { SaleBadge } from '@/modules/laiba/components/auctions/project-auction'
 import type { ProjectSummary } from '../types'
 export function ProjectCard({ project: p, children }: { children?: ReactNode; project: ProjectSummary }) {
   return (
@@ -15,6 +16,7 @@ export function ProjectCard({ project: p, children }: { children?: ReactNode; pr
           <Cover index={p.title.length} />
         )}
         <Badge>{p.categories?.map(tag => tag.name).join(' · ') || p.category.name}</Badge>
+        <SaleBadge sale={p.sale} />
       </div>
       <h2>{p.title}</h2>
       <p>{p.summary}</p>

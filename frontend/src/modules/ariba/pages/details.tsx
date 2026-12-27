@@ -14,7 +14,7 @@ import { Manage, useViewer } from '../components/management'
 import { EmptyState } from '@/components/empty-state'
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { auctionStatusLabel, effectiveAuctionStatus, formatAmount, formatEnd } from '@/modules/laiba/utils/auctions'
+import { ProjectAuction, SaleBadge } from '@/modules/laiba/components/auctions/project-auction'
 export default function Details() {
   return (
     <Suspense fallback={<PanelSkeleton kind="project" />}>
@@ -104,6 +104,7 @@ function Detail() {
           <>
             <span className="section-kicker">{project.categories?.map(tag => tag.name).join(' · ') || project.category.name} · Student project</span>
             <h1>{project.title}</h1>
+            <SaleBadge sale={project.sale} />
             <p className="section-intro">{project.summary}</p>
             {project.coverUrl && (
               <img
@@ -229,9 +230,13 @@ function Detail() {
                   </Link>
                 ) : (
                   <>
-                    <button className="button button-primary" onClick={contactOwner} aria-busy={contacting} disabled={contacting}>
-                      {contacting ? 'Opening conversation…' : 'Contact Project Owner'}
-                    </button>
+                    {project.sale ? (
+                      <p className="muted-copy">This project is not open to new buyers.</p>
+                    ) : (
+                      <button className="button button-primary" onClick={contactOwner} aria-busy={contacting} disabled={contacting}>
+                        {contacting ? 'Opening conversation…' : 'Contact Project Owner'}
+                      </button>
+                    )}
                     {contactError && (
                       <p className="form-error" role="alert">
                         {contactError}
@@ -278,21 +283,7 @@ function Detail() {
                     </details>
                   </>
                 )}
-                {!mine && project.auction && effectiveAuctionStatus(project.auction) === 'ACTIVE' && (
-                  <div className="auction-note">
-                    <span className="section-kicker">Optional auction · No payments</span>
-                    <span className="mini-tag">{auctionStatusLabel.ACTIVE}</span>
-                    <strong>Starting bid {formatAmount(project.auction.startingBid)}</strong>
-                    <span>
-                      Highest bid:{' '}
-                      {project.auction.bids[0] ? formatAmount(project.auction.bids[0].amount) : 'No bids'}
-                    </span>
-                    <span>Ends {formatEnd(project.auction.endsAt)}</span>
-                    <Link className="link-arrow" href="/auctions">
-                      View auction →
-                    </Link>
-                  </div>
-                )}
+                {project.auction && <ProjectAuction auctionId={project.auction.id} />}
               </aside>
             </div>
           </>

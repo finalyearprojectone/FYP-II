@@ -1,4 +1,5 @@
 'use client'
+import { projectStatusLabel } from '@/modules/laiba/utils/auctions'
 import { WaitStatus } from '@/components/loading'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
@@ -178,7 +179,7 @@ export function Browse({ mine = false, spotlight = false }: { mine?: boolean; sp
                 <select {...field('status')}>
                   <option value="">All statuses</option>
                   {['PENDING', 'APPROVED', 'REJECTED', 'ARCHIVED', 'DRAFT'].map((s) => (
-                    <option key={s}>{s}</option>
+                    <option key={s} value={s}>{projectStatusLabel(s)}</option>
                   ))}
                 </select>
               </label>

@@ -30,6 +30,12 @@ test('markdown: only internal paths become links; external and script URLs stay 
     assert.equal(safeInternalPath(bad), null, bad)
 })
 
+test('markdown: escaped slashes in a link still open the project, and never leave the site', () => {
+  assert.match(html('[View](\\/projects\\/abc)'), /href="\/projects\/abc"/)
+  for (const unsafe of ['\\/\\/evil.example', '/\\/evil.example', '/\\\\evil.example', 'https:\\/\\/evil.example', 'javascript\\:alert'])
+    assert.ok(!html(`[View](${unsafe})`).includes('href'), unsafe)
+})
+
 test('markdown: headings, lists, emphasis, code, tables and line breaks', () => {
   const out = html(
     [

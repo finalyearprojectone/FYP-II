@@ -10,6 +10,7 @@ import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import jwt from 'jsonwebtoken'
 import { testDatabase } from '../../fatima/tests/test-database.mjs'
+import { TERMS_VERSION } from '../services/auction-policy.ts'
 
 const PRIVATE_KEYS = ['passwordHash', 'email', 'isSuspended', 'verifiedAt', 'sessionVersion', 'rejectionReason', 'ownerId']
 
@@ -89,14 +90,14 @@ test('Laiba auction and bidding endpoints with PostgreSQL', async (t) => {
     const response = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
     return { status: response.status, body: await response.json() }
   }
-  const bid = (auctionId, amount, as = buyer) => call('POST', `/${auctionId}/bids`, { as, body: { amount } })
+  const bid = (auctionId, amount, as = buyer) => call('POST', `/${auctionId}/bids`, { as, body: { amount, acknowledged: true, policyVersion: TERMS_VERSION } })
   const setStatus = (auctionId, status, as = owner) => call('PATCH', `/${auctionId}/status`, { as, body: { status } })
   const amounts = async (auctionId) =>
     (await prisma.bid.findMany({ where: { auctionId }, select: { amount: true } })).map((b) => Number(b.amount)).sort((a, b) => a - b)
 
   await t.test('only the owner of an approved project can create one auction', async () => {
     const approved = await project()
-    const input = { projectId: approved.id, startingBid: 50, endsAt: tomorrow().toISOString() }
+    const input = { projectId: approved.id, startingBid: 50_000, endsAt: tomorrow().toISOString(), acknowledged: true, policyVersion: TERMS_VERSION }
     assert.equal((await call('POST', '', { body: input })).status, 401)
     assert.equal((await call('POST', '', { as: otherStudent, body: input })).status, 403)
     assert.equal((await call('POST', '', { as: admin, body: input })).status, 403)
@@ -106,22 +107,26 @@ test('Laiba auction and bidding endpoints with PostgreSQL', async (t) => {
     }
     const past = await call('POST', '', { as: owner, body: { ...input, endsAt: new Date(Date.now() - 1000).toISOString() } })
     assert.equal(past.status, 400)
-    assert.equal((await call('POST', '', { as: owner, body: { ...input, startingBid: 10.005 } })).status, 400)
+    assert.equal((await call('POST', '', { as: owner, body: { ...input, startingBid: 50_000.005 } })).status, 400)
+
+    const low = await call('POST', '', { as: owner, body: { ...input, startingBid: 49_999.99 } })
+    assert.equal(low.status, 400)
+    assert.equal(low.body.error.details[0].message, 'Minimum auction starting price is PKR 50,000.00.')
 
     const created = await call('POST', '', { as: owner, body: input })
     assert.equal(created.status, 201)
     assert.equal(created.body.data.status, 'ACTIVE')
-    assert.equal(created.body.data.startingBid, '50')
+    assert.equal(created.body.data.startingBid, '50000')
 
     const duplicate = await call('POST', '', { as: owner, body: input })
     assert.equal(duplicate.status, 409)
     assert.equal(duplicate.body.error.code, 'AUCTION_EXISTS')
-    assert.match(duplicate.body.error.message, /only one auction/)
+    assert.match(duplicate.body.error.message, /running auction or a locked deal/)
   })
 
   await t.test('two simultaneous creates for one project produce one auction and a clear 409', async () => {
     const p = await project()
-    const input = { projectId: p.id, startingBid: 20, endsAt: tomorrow().toISOString() }
+    const input = { projectId: p.id, startingBid: 50_000, endsAt: tomorrow().toISOString(), acknowledged: true, policyVersion: TERMS_VERSION }
     const results = await Promise.all(Array.from({ length: 4 }, () => call('POST', '', { as: owner, body: input })))
     assert.deepEqual(results.map((r) => r.status).sort(), [201, 409, 409, 409])
     assert.ok(results.filter((r) => r.status === 409).every((r) => r.body.error.code === 'AUCTION_EXISTS'))
@@ -144,13 +149,13 @@ test('Laiba auction and bidding endpoints with PostgreSQL', async (t) => {
     const a = await auction()
     const low = await bid(a.id, 99.99)
     assert.equal(low.status, 400)
-    assert.match(low.body.error.message, /at least the starting bid of 100\.00/)
+    assert.match(low.body.error.message, /at least the starting bid of PKR 100\.00/)
     const first = await bid(a.id, 100)
     assert.equal(first.status, 201)
     assert.equal(first.body.data.amount, '100')
     const equal = await bid(a.id, 100, buyer2)
     assert.equal(equal.status, 400)
-    assert.match(equal.body.error.message, /higher than the current highest bid of 100\.00/)
+    assert.match(equal.body.error.message, /higher than the current highest bid of PKR 100\.00/)
     assert.equal((await bid(a.id, 100.01, buyer2)).status, 201)
     assert.equal((await bid(a.id, 100.01)).status, 400)
     assert.equal((await bid(a.id, 250.5)).status, 201)
@@ -227,10 +232,11 @@ test('Laiba auction and bidding endpoints with PostgreSQL', async (t) => {
       setStatus(a.id, 'CANCELLED'),
       ...Array.from({ length: 8 }, (_, i) => bid(a.id, 100 + i * 10, i % 2 ? buyer : buyer2)),
     ])
-    assert.equal(cancel.status, 200)
+    // Whichever takes the row lock first decides: with a bid stored, the seller can no longer cancel.
+    assert.equal(cancel.status, (await amounts(a.id)).length ? 409 : 200)
     assert.ok(bids.every((r) => [201, 400, 409].includes(r.status)))
     assert.equal(bids.filter((r) => r.status === 201).length, (await amounts(a.id)).length)
-    assert.equal((await bid(a.id, 999)).status, 409, 'no bids after the cancellation')
+    if (cancel.status === 200) assert.equal((await bid(a.id, 999)).status, 409, 'no bids after the cancellation')
   })
 
   await t.test('bids are refused on projects that are no longer approved or whose owner is suspended', async () => {
@@ -293,9 +299,8 @@ test('Laiba auction and bidding endpoints with PostgreSQL', async (t) => {
     assert.equal(mine.leading, true)
   })
 
-  await t.test('cancel and reactivate: owner or admin only, bids preserved, only before the end date', async () => {
+  await t.test('cancel and reactivate: owner or admin only, without bids, only before the end date', async () => {
     const a = await auction()
-    assert.equal((await bid(a.id, 150)).status, 201)
     assert.equal((await setStatus(a.id, 'CANCELLED', otherStudent)).status, 403)
     assert.equal((await setStatus(a.id, 'CANCELLED', buyer)).status, 403)
     assert.equal((await setStatus(a.id, 'CANCELLED', null)).status, 401)
@@ -311,6 +316,11 @@ test('Laiba auction and bidding endpoints with PostgreSQL', async (t) => {
     const reactivated = await setStatus(a.id, 'ACTIVE', admin)
     assert.equal(reactivated.status, 200)
     assert.equal(reactivated.body.data.status, 'ACTIVE')
+    assert.equal((await bid(a.id, 150)).status, 201)
+    for (const as of [owner, admin]) assert.equal((await setStatus(a.id, 'CANCELLED', as)).status, 409, 'not once a bid is placed')
+    // An auction cancelled with bids before that rule existed can still be reactivated, with its bids.
+    await prisma.auction.update({ where: { id: a.id }, data: { status: 'CANCELLED' } })
+    assert.equal((await setStatus(a.id, 'ACTIVE')).status, 200)
     assert.deepEqual(await amounts(a.id), [150], 'earlier bids kept')
     assert.equal((await bid(a.id, 150, buyer2)).status, 400, 'the kept bid is still the highest')
     assert.equal((await bid(a.id, 151, buyer2)).status, 201)
@@ -322,13 +332,36 @@ test('Laiba auction and bidding endpoints with PostgreSQL', async (t) => {
     assert.equal((await setStatus(pendingProject.id, 'ACTIVE')).status, 409)
   })
 
+  await t.test('details and history: complete ordered bids, matching highest bid, public fields only', async () => {
+    const a = await auction()
+    for (const [amount, as] of [[100, buyer], [150, buyer2], [175.5, buyer]]) assert.equal((await bid(a.id, amount, as)).status, 201)
+    const { data } = (await call('GET', '/' + a.id)).body
+    assert.deepEqual(data.bids.map((b) => Number(b.amount)), [175.5, 150, 100])
+    assert.equal(data.highestBid, '175.5')
+    assert.equal(data.bidCount, 3)
+    assert.deepEqual([...keysDeep(data)].filter((key) => PRIVATE_KEYS.includes(key)), [])
+
+    const empty = await auction({ endsAt: new Date(Date.now() - 1000) })
+    const ids = async (filter) => (await call('GET', '/history?filter=' + filter)).body.data.map((x) => x.id)
+    assert.ok((await ids('no-bids')).includes(empty.id))
+    assert.ok((await ids('active')).includes(a.id) && !(await ids('active')).includes(empty.id))
+
+    await prisma.project.update({ where: { id: a.projectId }, data: { status: 'PENDING' } })
+    assert.equal((await call('GET', '/' + a.id)).status, 404)
+    assert.equal((await call('GET', '/' + a.id, { as: otherStudent })).status, 404)
+    for (const as of [owner, buyer, admin]) assert.equal((await call('GET', '/' + a.id, { as })).status, 200)
+    const selling = (await call('GET', '/selling', { as: owner })).body.data
+    assert.equal(selling.find((x) => x.id === a.id).bidCount, 3)
+    assert.deepEqual((await call('GET', '/selling', { as: otherStudent })).body.data, [])
+  })
+
   await t.test('/mine lists only my bids with highest bid, leading state and availability', async () => {
     const a = await auction()
     await bid(a.id, 120, buyer)
     await bid(a.id, 130, buyer2)
     const cancelled = await auction()
     await bid(cancelled.id, 110, buyer)
-    await setStatus(cancelled.id, 'CANCELLED')
+    await prisma.auction.update({ where: { id: cancelled.id }, data: { status: 'CANCELLED' } })
     const delisted = await auction()
     await bid(delisted.id, 115, buyer)
     await prisma.project.update({ where: { id: delisted.projectId }, data: { status: 'PENDING' } })

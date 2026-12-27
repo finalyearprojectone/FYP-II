@@ -6,7 +6,9 @@ import { z } from 'zod'
 import { prisma } from '../../../database/prisma.js'
 import { recommendProjects, type AiOptions, type RecommendationItem } from './recommendation-pipeline.service.js'
 import { eligibleTechnologies } from './recommendation-candidates.service.js'
-import { effectiveStatus, findLiveAuctions, formatAmount, publicProject, toCents } from './auctions.service.js'
+import { bidOrder, effectiveStatus, findLiveAuctions, publicProject } from './auctions.service.js'
+import { centsToDecimal, toCents } from './auction-policy.js'
+import { isClosed, openToPublic, saleState, slotAuction, slotDeal } from './project-lock.service.js'
 import { GUIDE_TOPICS, platformGuide } from './assistant-knowledge.js'
 
 // Output size bounds. Project and challenge text is written by other users and is untrusted.
@@ -31,7 +33,7 @@ export function clip(text: string | null | undefined, max: number) {
 
 const projectPath = (id: string) => `/projects/${encodeURIComponent(id)}`
 const challengePath = (id: string) => `/challenges/${encodeURIComponent(id)}`
-const amount = (value: { toString(): string } | null | undefined) => (value == null ? null : formatAmount(toCents(value.toString())))
+const amount = (value: { toString(): string } | null | undefined) => (value == null ? null : centsToDecimal(toCents(value.toString())))
 const id = z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/)
 
 // Bounded copy of a recommendation for the UI and storage. The project fields are the same public card fields
@@ -151,8 +153,8 @@ export function createAssistantTools({ userId, recommendation = {} }: AssistantT
       inputSchema: z.object({ projectId: id }),
       execute: async ({ projectId }) => {
         const project = await prisma.project.findFirst({
-          // The same visibility rule as the public project page: approved, owner not suspended.
-          where: { id: projectId, ...publicProject },
+          // The same visibility rule as the public project page: approved, owner not suspended, not locked or sold.
+          where: { id: projectId, ...publicProject, ...openToPublic },
           select: {
             id: true,
             title: true,
@@ -169,7 +171,9 @@ export function createAssistantTools({ userId, recommendation = {} }: AssistantT
                 status: true,
                 startingBid: true,
                 endsAt: true,
-                bids: { orderBy: [{ amount: 'desc' }, { createdAt: 'asc' }], take: 1, select: { amount: true } },
+                finalizedAt: true,
+                deal: slotDeal,
+                bids: { orderBy: bidOrder, take: 1, select: { amount: true } },
                 _count: { select: { bids: true } },
               },
             },
@@ -191,6 +195,8 @@ export function createAssistantTools({ userId, recommendation = {} }: AssistantT
             techStack: project.techStack.slice(0, TOOL_LIMITS.technologies).map((t) => clip(t, 40)),
             expectedPrice: amount(project.expectedPrice),
             listedAt: project.createdAt.toISOString().slice(0, 10),
+            // False while an auction winner is asked to confirm. Locked and sold projects are not found at all.
+            availableToBuy: saleState(auction) === null,
             auction: auction && {
               status: effectiveStatus(auction),
               startingBid: amount(auction.startingBid),
@@ -230,7 +236,7 @@ export function createAssistantTools({ userId, recommendation = {} }: AssistantT
       execute: async ({ limit }) => {
         const auctions = await findLiveAuctions(limit ?? 5)
         return {
-          note: 'Bids are interest signals only. Amounts have no currency and no payment is processed.',
+          note: 'Amounts are in PKR. A bid is a serious commitment to buy; Foundry processes no payment.',
           auctions: auctions.map((a) => ({
             project: { id: a.project.id, title: clip(a.project.title, 120), path: projectPath(a.project.id) },
             owner: clip(a.project.owner.name, 80),
@@ -313,8 +319,8 @@ export function createAssistantTools({ userId, recommendation = {} }: AssistantT
               select: {
                 status: true,
                 endsAt: true,
-                project: { select: { id: true, title: true, status: true, owner: { select: { isSuspended: true } } } },
-                bids: { orderBy: [{ amount: 'desc' }, { createdAt: 'asc' }], take: 1, select: { id: true, amount: true } },
+                project: { select: { id: true, title: true, status: true, owner: { select: { isSuspended: true } }, auction: slotAuction } },
+                bids: { orderBy: bidOrder, take: 1, select: { id: true, amount: true } },
               },
             },
           },
@@ -323,7 +329,8 @@ export function createAssistantTools({ userId, recommendation = {} }: AssistantT
         })
         return {
           bids: bids.map((bid) => {
-            const available = bid.auction.project.status === 'APPROVED' && !bid.auction.project.owner.isSuspended
+            const { status, owner, auction } = bid.auction.project
+            const available = status === 'APPROVED' && !owner.isSuspended && !isClosed(saleState(auction))
             return {
               amount: amount(bid.amount),
               placedAt: bid.createdAt.toISOString(),

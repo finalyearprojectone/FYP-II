@@ -24,14 +24,51 @@ Rate limit: 6 requests per minute and 40 per hour per user. Responses contain ca
 
 ## Auctions and bidding
 
-`/api/auctions` (`routes/auctions.routes.ts`, `services/auctions.service.ts`). Auctions record interest only; no payment is processed.
+`/api/auctions` (`routes/auctions.routes.ts`, `services/auctions.service.ts`, `services/auction-views.service.ts`). Amounts are in PKR. A bid is a commitment to buy; Foundry processes no payment. Shared rules and the PKR format are in `services/auction-policy.ts`; the frontend mirror is `frontend/src/modules/laiba/utils/auctions.ts`, and a test compares the two.
 
 - `GET /`: live auctions (upcoming or active, not ended) of approved projects with active owners.
-- `POST /`: the owner of an approved project enables its auction (one per project).
-- `PATCH /:id/status`: the owner or an admin cancels it or makes it active again (`ACTIVE` or `CANCELLED`); ended auctions are read-only.
-- `POST /:id/bids`: Buyers only. Not on your own project; at least the starting bid and higher than the current highest bid. Bids are placed under a row lock, so two bids cannot both win.
+- `GET /history?filter=all|active|completed|no-bids|sold|failed|cancelled&page=1`: all auctions of publicly listed projects, 12 per page.
+- `GET /selling`: the signed-in seller's auctions, for the My Projects cards.
+- `GET /:id`: one auction with its complete bid history, highest first, plus `highestBid`, `bidCount` and `serverTime`. When the project is not publicly listed, only its owner, its bidders and administrators can open it.
+- `POST /`: the owner of an approved project starts its auction (one at a time per project). It needs the same `acknowledged` and `policyVersion` as a bid; both are stored with the auction. The minimum starting price is PKR 50,000.00, checked by the form, the validator and the service.
+- `PATCH /:id/status`: the owner or an admin cancels an auction without bids or makes it active again (`ACTIVE` or `CANCELLED`); ended auctions are read-only.
+- `POST /:id/bids`: Buyers only. Body `{ amount, acknowledged: true, policyVersion }`; a missing acceptance or an outdated version gets `400`. Not on your own project; at least the starting price and higher than the current highest bid. Bids are placed under a row lock and the deadline is checked against the database clock.
 - `GET /mine`: the signed-in user's own bids (the `/my-bids` page).
-- An auction counts as ended once `endsAt` passes; no background job is needed.
+- An auction counts as ended once `endsAt` passes.
+
+Pages: `/auctions`, `/auctions/[id]`, `/auctions/history`, `/auctions/new?project=<id>` and `/my-bids`. Their code is in `frontend/src/modules/laiba/pages/`. An open auction page refreshes every 5 seconds while the auction is active, and at once for users the notification stream reaches.
+
+When an auction ends, `services/auction-results.service.ts` closes it once, under a row lock and against UTC. It runs after the closing sweep in `app.ts` and before auction reads. The highest bid with a recorded commitment from an account that is not suspended wins, and the project is locked. Without one, nothing is sold and the project can be auctioned again. The winner has 48 hours to respond and the deal has 7 days to complete (`services/auction-policy.ts`). If the winner declines, the project goes back to the seller at once. If the winner does not respond in time, `expireResponse` ends their opportunity and releases the project in the same way; `responseOverdueAt` without an answer is the record, shown as `RESPONSE_EXPIRED`. No deal was locked in either case, so no administrator is needed. It is shown as SOLD OUT only after the seller completes the deal; nothing else leads there.
+
+A failed deal is the buyer's: the buyer sees "Deal failed", the seller sees that the buyer did not complete the purchase, and the project itself is only labelled "Unavailable until released". Once the project is released it is public again, and its seller keeps it as a normal listing or starts a new auction.
+
+| `sale` of a project | Auction holding the slot (`activeProjectId`) |
+| --- | --- |
+| null (available, or a running auction) | none, or one that is not closed |
+| `AWAITING_WINNER` | closed, the winner has not answered yet; the project is reserved but still public |
+| `DEAL_LOCKED` | closed, the winner confirmed or a report is open; closed to the public |
+| `DEAL_FAILED` | closed, confirmed deal failed and not yet released; closed to the public |
+| `SOLD_OUT` | closed with a completed deal; the only source |
+
+`services/project-lock.service.ts` holds this rule once, for Prisma results and for SQL.
+
+
+- `GET /:id/result`: the private result, for the seller, the winner and administrators.
+- `POST /:id/result/response` (winner): `{ decision: 'ACCEPT' }` locks the deal. `{ decision: 'DECLINE', reason }` gives the project back to the seller at once (`REOPENED`), also while a report is open. Deals saved under earlier rules may still hold the slot; `isReleased` treats them as released everywhere, and `freeReleasedSlot` stores the release with the seller's next action.
+- `POST /projects/:projectId/listing` `{ listed }` (seller): `setProjectListed` unlists an approved project (`ARCHIVED`) or sends it for approval again (`PENDING`). `lockProject` serialises it with starting an auction. Refused in an auction, a deal, a review or after a sale. No migration: the status already existed and every public query already required `APPROVED`.
+- `POST /projects/:projectId/relist` (seller): records that the seller keeps the normal listing after a declined, expired or released deal. The project is public from the release on; the seller's notification is the record of the choice. The seller can still report the buyer; that report never locks the project again.
+- `POST /:id/result/completion` (seller): after the winner confirmed and while no report is open.
+- `POST /:id/reports` (seller): `{ reason, details }`, one unresolved report per auction. As multipart form data it can carry up to three `evidence` images, 5 MB in total. They are checked and re-encoded by Areeba's `prepareFiles`, stored in `AuctionReportEvidence` and never edited.
+- `GET /reports/:reportId/evidence/:evidenceId`: one image, for administrators and the reporting seller. The winner cannot see it.
+- `GET /reports/:reportId/chat` and `/chat/voice/:messageId` (administrators): `services/report-chat.service.ts`. Read-only access to the one conversation between the reporting seller and the winner about that project. It needs a report, never adds the administrator to the conversation or marks messages as seen, and stops at the moment the case was decided. Access is logged once per administrator and hour as a `REVIEW_STARTED` action with the note `CHAT_OPENED_NOTE`, so no new enum value or migration was needed.
+- `GET /reports`, `GET /reports/:reportId`, `POST /reports/:reportId/decisions` (administrators), page `/auctions/reports`. The first penalty accepts the report. It fails a confirmed deal, and `PROJECT_REOPENED` then frees the project; after a missed completion deadline no penalty is needed first. Before the winner confirmed, accepting a report releases the project at once. Suspension itself uses the existing `/api/users/:id/suspension`.
+- `POST /:id/cancellation` `{ reason }`: an auction with bids. A seller's request waits for an administrator; an administrator's own is approved at once. Approval is final. `GET /:id/cancellation` (seller, administrators) shows the record.
+- `GET /cancellations`, `POST /cancellations/:id/decision` `{ decision: 'APPROVE' | 'REJECT', note }` (administrators), also on `/auctions/reports`. An undecided request expires when the auction ends.
+- `GET /restriction`: the end of the signed-in user's bidding restriction.
+
+`services/project-lock.service.ts` is called by Ariba's project routes to refuse edits and deletion while a project is locked or has bids in an unfinished auction, and deletion of a project with a result or cancellation on record. A failed deal never passes to the second-highest bidder. Locked and sold projects are left out of AI matches. Locked, failed and sold projects are closed to the public everywhere: the list, their page and files, the assistant (saved chats included) and new conversations. Only the owner and administrators can open them, and the winner while the deal is running. The auction record stays public as a result, without the listing's summary, picture or link. `assertProjectContact` also limits conversations about a locked project to its seller and winner.
+
+The Terms & Conditions are on `/terms`. Their wording is in `frontend/src/modules/laiba/components/auctions/terms-text.tsx` and `pages/terms.tsx`. When it changes, change `TERMS_VERSION` in `services/auction-policy.ts` and in the frontend mirror, so that everybody accepts the new version.
 
 ## AI Assistant
 
@@ -135,7 +172,9 @@ corepack pnpm exec tsx --test src/modules/laiba/tests/assistant.unit.test.mjs
 corepack pnpm exec tsx --test src/modules/laiba/tests/assistant.integration.test.mjs
 corepack pnpm exec tsx --test src/modules/laiba/tests/recommendations.unit.test.mjs
 corepack pnpm exec tsx --test src/modules/laiba/tests/recommendations.integration.test.mjs
+corepack pnpm exec tsx --test src/modules/laiba/tests/auctions.unit.test.mjs
 corepack pnpm exec tsx --test src/modules/laiba/tests/auctions.integration.test.mjs
+corepack pnpm exec tsx --test src/modules/laiba/tests/auction-lifecycle.integration.test.mjs
 corepack pnpm exec tsc --noEmit -p tsconfig.json
 ```
 
@@ -143,6 +182,7 @@ Frontend assistant unit tests (no browser, network or API), from the repository 
 
 ```powershell
 node backend/node_modules/tsx/dist/cli.mjs --tsconfig frontend/tsconfig.json --test frontend/src/modules/laiba/tests/assistant.unit.test.mjs
+node backend/node_modules/tsx/dist/cli.mjs --tsconfig frontend/tsconfig.json --test frontend/src/modules/laiba/tests/auctions.unit.test.mjs
 ```
 
 None of these tests call Groq or use a microphone (transcription uses a scripted transcriber, recordings are generated tones): the assistant tests use the AI SDK's `MockLanguageModelV4`, the recommendation tests use a scripted generator, and any request to a host other than 127.0.0.1 fails the run.
@@ -166,5 +206,5 @@ Accounts: one Buyer (bids, My bids, assistant) and one Student who owns approved
 2. `/assistant`: New chat, ask for projects for the clinic idea (project cards), follow up with "show me the details of that project", ask about live auctions and challenges, "what bids have I placed?", and "how does a student start an auction?" (guide links). Refresh to show saved history; rename and delete a chat.
 3. Stop a long answer, then show that a refresh shows the same text.
 4. Voice input: click the microphone, allow access, say "Find approved projects for a clinic booking app", click Done, edit the text if needed and press Enter.
-5. `/auctions` and `/my-bids`; as the Student, enable an auction on an approved project; as the Buyer, place a bid.
+5. `/auctions` and `/my-bids`; as the Student, use Set to Auction on an approved project; as the Buyer, place a bid.
 6. Mention the boundaries: tools are read-only, only approved projects of active owners are visible, each user sees only their own conversations and bids, and suspended owners' projects are hidden everywhere.

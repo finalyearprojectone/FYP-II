@@ -1,3 +1,4 @@
+import { formatPkr, toCents } from './auction-policy.js'
 // Requirement analysis and transparent keyword ranking for project recommendations.
 // Everything here is deterministic so that fallback scores and reasons can be explained and tested.
 
@@ -14,6 +15,8 @@ export type RecommendationProject = {
   category: { name: string; slug: string }
   owner: { id: string; name: string; imageUrl: string | null }
 }
+
+const pkr = (amount: number) => formatPkr(toCents(amount))
 
 // keywords are stems used for matching; terms are the buyer's own words for display, in the same order.
 export type Criteria = { keywords: string[]; terms: string[]; technologies: string[]; budgetMax: number | null }
@@ -251,10 +254,10 @@ function list(items: string[]) {
 }
 
 export function budgetSentence(budget: Evidence['budget']) {
-  if (budget.status === 'not-specified') return budget.price === null ? '' : `Expected price ${budget.price}.`
+  if (budget.status === 'not-specified') return budget.price === null ? '' : `Expected price ${pkr(budget.price)}.`
   if (budget.status === 'unknown') return 'The owner has not listed a price, so check it against your budget.'
-  if (budget.status === 'within') return `Expected price ${budget.price} is within your budget of ${budget.max}.`
-  return `Expected price ${budget.price} is slightly above your budget of ${budget.max}.`
+  if (budget.status === 'within') return `Expected price ${pkr(budget.price!)} is within your budget of ${pkr(budget.max!)}.`
+  return `Expected price ${pkr(budget.price!)} is slightly above your budget of ${pkr(budget.max!)}.`
 }
 
 // Every sentence below is built only from fields that actually matched, strongest field first.

@@ -4,6 +4,9 @@ import { useState } from 'react'
 import { useDecision } from '@/components/decision'
 import { apiRequest } from '@/lib/api'
 import useSWR from 'swr'
+import { SellerAuctionAction } from '@/modules/laiba/components/auctions/seller-auction-action'
+import { useSellerAuctions } from '@/modules/laiba/hooks/use-auction'
+import { projectChanges, projectStatusLabel } from '@/modules/laiba/utils/auctions'
 import type { ProjectSummary } from '../types'
 import './market.css'
 
@@ -27,6 +30,7 @@ export function Manage({
   const ask = useDecision()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const allowed = projectChanges(p.id, useSellerAuctions(p.owner.id).data)
   const path = '/projects/' + encodeURIComponent(p.id)
   async function remove() {
     if (
@@ -47,20 +51,23 @@ export function Manage({
   }
   return (
     <div className="mp-actions">
-      <strong className={'mini-tag mp-' + p.status}>{p.status}</strong>
+      <strong className={'mini-tag mp-' + p.status}>{projectStatusLabel(p.status)}</strong>
       {view && (
         <Link className="link-arrow project-link" href={path + '?mine=1'}>
           View
         </Link>
       )}
-      {p.status !== 'ARCHIVED' && (
+      {p.status !== 'ARCHIVED' && allowed.edit && !p.sale && (
         <Link className="link-arrow" href={path + '/edit'}>
           Edit
         </Link>
       )}
-      <button className="link-button mp-delete" aria-busy={busy} disabled={busy} onClick={remove}>
-        Delete
-      </button>
+      <SellerAuctionAction project={p} />
+      {allowed.remove && !p.sale && (
+        <button className="link-button mp-delete" aria-busy={busy} disabled={busy} onClick={remove}>
+          Delete
+        </button>
+      )}
       {error && <p role="alert">{error}</p>}
     </div>
   )

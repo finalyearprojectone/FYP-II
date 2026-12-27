@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../../database/prisma.js'
+import { saleSql } from './project-lock.service.js'
 import { BUDGET_TOLERANCE, type Criteria, type RecommendationProject } from './recommendations.service.js'
 
 // Upper bound on projects considered per request. It keeps AI prompts small and response times predictable.
@@ -30,13 +31,16 @@ export function keywordPattern(keyword: string) {
   return `\\m(${alternatives.join('|')})`
 }
 
+// A project that is sold out or locked by an auction deal cannot be bought.
+const purchasable = sql`${saleSql} IS NULL`
+
 /**
  * Returns at most CANDIDATE_LIMIT eligible projects, with public fields only.
- * Eligibility (APPROVED, owner not suspended, within budget tolerance) is enforced here, before any ranking.
+ * Eligibility (APPROVED, owner not suspended, not sold or deal-locked, within budget tolerance) is enforced here, before any ranking.
  * When more projects are eligible than the limit, the ones matching most requirement keywords are kept first.
  */
 export async function findRecommendationCandidates(criteria: Criteria): Promise<RecommendationProject[]> {
-  const conditions = [sql`p.status = 'APPROVED'`, sql`NOT u."isSuspended"`]
+  const conditions = [sql`p.status = 'APPROVED'`, sql`NOT u."isSuspended"`, purchasable]
   if (criteria.budgetMax !== null)
     conditions.push(
       sql`(p."expectedPrice" IS NULL OR p."expectedPrice" <= ${criteria.budgetMax * (1 + BUDGET_TOLERANCE)})`,
@@ -68,6 +72,6 @@ export async function eligibleTechnologies(): Promise<string[]> {
   const rows = await prisma.$queryRaw<{ tag: string }[]>`
     SELECT DISTINCT unnest(p."techStack") AS tag
     FROM "Project" p JOIN "User" u ON u.id = p."ownerId"
-    WHERE p.status = 'APPROVED' AND NOT u."isSuspended"`
+    WHERE p.status = 'APPROVED' AND NOT u."isSuspended" AND ${purchasable}`
   return rows.map((row) => row.tag)
 }

@@ -4,6 +4,7 @@ import { prisma } from '../../../database/prisma.js'
 import { filters } from '../validators/projects.validator.js'
 
 import { technologyOptions } from '../services/catalog.js'
+import { openToPublicSql, saleSql } from '../../laiba/services/project-lock.service.js'
 
 const sql = Prisma.sql
 const order = {
@@ -17,7 +18,7 @@ const order = {
 export async function listProjects(req: Request, res: Response) {
   const owner = req.user?.id
   const { page, limit, q, category, technology, min, max, sort, status } = filters.parse(req.query)
-  const conditions = [owner ? sql`p."ownerId"=${owner}` : sql`p.status='APPROVED' AND NOT u."isSuspended"`]
+  const conditions = [owner ? sql`p."ownerId"=${owner}` : sql`p.status='APPROVED' AND NOT u."isSuspended" AND ${openToPublicSql}`]
   if (owner && status) conditions.push(sql`p.status::text=${status}`)
   if (category) conditions.push(sql`(c.slug=${category} OR EXISTS (SELECT FROM "_ProjectTags" t JOIN "ProjectCategory" x ON x.id=t."B" WHERE t."A"=p.id AND x.slug=${category}))`)
   if (technology)
@@ -38,6 +39,7 @@ export async function listProjects(req: Request, res: Response) {
     [
       prisma.$queryRaw`SELECT p.id,p.slug,p.title,p.summary,p."coverUrl",p."techStack",p."expectedPrice"::text,p."createdAt",p."updatedAt",p.status,
  ${owner ? sql`p."rejectionReason",` : Prisma.empty}
+ ${saleSql} AS sale,
  json_build_object('id',u.id,'name',u.name,'imageUrl',u."imageUrl") AS owner,
  json_build_object('name',c.name,'slug',c.slug) AS category,
  (SELECT json_agg(x ORDER BY x.name) FROM "_ProjectTags" t JOIN "ProjectCategory" x ON x.id=t."B" WHERE t."A"=p.id) AS categories
@@ -57,7 +59,7 @@ export async function listProjects(req: Request, res: Response) {
 }
 
 export async function options(req: Request, res: Response) {
-  const scope = req.user ? sql`p."ownerId"=${req.user.id}` : sql`p.status='APPROVED' AND NOT u."isSuspended"`
+  const scope = req.user ? sql`p."ownerId"=${req.user.id}` : sql`p.status='APPROVED' AND NOT u."isSuspended" AND ${openToPublicSql}`
   const tags = await prisma.$queryRaw<
     { tag: string }[]
   >`SELECT DISTINCT unnest(p."techStack") tag FROM "Project" p JOIN "User" u ON u.id=p."ownerId" WHERE ${scope} ORDER BY tag`

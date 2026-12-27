@@ -13,12 +13,13 @@ import { listProjects, listProjectCategories } from '@/modules/ariba/services/pr
 import { ProjectCard } from '@/modules/ariba/components/project-card'
 import { listChallenges } from '@/modules/rabia/services/challenges'
 import { ChallengeCard } from '@/modules/rabia/components/challenge-card'
+import { formatDateTime, projectStatusLabel } from '@/modules/laiba/utils/auctions'
 import './member-dashboard.css'
 
 type Conversation = { id: string; members: AvatarUser[]; messages: { body: string }[] }
 type Auction = { id: string; status: string; endsAt: string; project: { id: string; title: string; owner: AvatarUser } }
 type Bid = { id: string; amount: string; auctionId: string }
-type Owned = { id: string; title: string; status: string; rejectionReason?: string }
+type Owned = { id: string; title: string; status: string; sale?: string | null; rejectionReason?: string }
 type Discussions = {
   posts: { id: string; title: string; _count: { comments: number } }[]
   responses: { id: string; body: string; challengeId: string; author: { name: string }; challenge: { title: string } }[]
@@ -114,8 +115,8 @@ function Student({user}: {user: AvatarUser}) {
             {['Approved','Pending','Rejected'].map((label,i) => <span key={label}>{label} {counts[i]}</span>)}</div>
           <div className="feed-items">{rows.slice(0,3).map(row =>
             <article className="workspace-row" key={row.id}>
-              <small data-status={row.status}>{row.status}</small>
-              <Link className="workspace-edit" href={'/projects/'+row.id+'/edit'} aria-label={'Edit '+row.title}>Edit</Link>
+              <small data-status={row.status}>{projectStatusLabel(row.status)}</small>
+              {row.status !== 'ARCHIVED' && !row.sale && <Link className="workspace-edit" href={'/projects/'+row.id+'/edit'} aria-label={'Edit '+row.title}>Edit</Link>}
               <Link className="project-link" href={'/projects/'+row.id+'?mine=1'}><strong>{row.title}</strong></Link>
               {row.status === 'REJECTED' && row.rejectionReason && <span>{row.rejectionReason}</span>}
             </article>)}</div>
@@ -124,7 +125,7 @@ function Student({user}: {user: AvatarUser}) {
     <div className="personal-feeds">
       <section id="owned" className="member-feed"><h2>My auctions</h2>
         {live.error ? <p role="alert">Could not load auctions.</p> : !owned ? <Loading /> :
-          owned.length ? owned.map(a => <Link key={a.id} href={'/projects/'+a.project.id+'/edit'}><strong>{a.project.title}</strong><span>Ends {new Date(a.endsAt).toLocaleString()}</span></Link>) :
+          owned.length ? owned.map(a => <Link key={a.id} href={'/auctions/'+a.id}><strong>{a.project.title}</strong><span>Ends {formatDateTime(a.endsAt)}</span></Link>) :
           <EmptyState kind="auctions" title="No active auctions" description="Open an approved project to start an auction." href="/my-projects" action="Manage projects" />}
       </section>
       <Messages user={user} />
@@ -147,7 +148,7 @@ function Buyer({user}: {user: AvatarUser}) {
     <div className="personal-feeds">
       <Feed title={'Active auctions' + (live.data ? ' ('+live.data.length+')' : '')} href="/auctions" kind="auctions"
         result={{error:live.error, data:live.data && {data:live.data}}}
-        render={a => <Link href="/auctions"><strong>{a.project.title}</strong><span>Ends {new Date(a.endsAt).toLocaleString()}</span></Link>} />
+        render={a => <Link href={'/auctions/'+a.id}><strong>{a.project.title}</strong><span>Ends {formatDateTime(a.endsAt)}</span></Link>} />
       <Feed title={'My active bids' + (active ? ' ('+active.length+')' : '')} href="/my-bids" kind="bids"
         result={{error:live.error || bids.error, data:active && {data:active}}}
         render={b => <Link href="/my-bids"><strong>{byId.get(b.auctionId)?.project.title}</strong><span>Your bid: {b.amount}</span></Link>} />

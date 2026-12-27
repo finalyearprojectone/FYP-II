@@ -32,7 +32,7 @@ const questions = [
   ['Can I talk to a project creator?',
     'Yes. Sign in, open the project listing and use the contact option. You can return to the conversation from Messages.'],
   ['Does Foundry handle payments or delivery?',
-    'No. Bids express interest in a project. You and the creator agree on terms, payment and delivery independently.'],
+    'No. Buyer and creator arrange payment and delivery directly. A bid is still a commitment to buy the project if you win its auction.'],
 ]
 
 const steps = [
@@ -191,6 +191,17 @@ export function LandingPage() {
             </Link>
           </div>
         </section>
+        <section className="section shell" id="terms">
+          <span className="section-kicker">Terms &amp; Conditions</span>
+          <h2>Fair deals for both sides</h2>
+          <p className="section-intro">
+            Keep all deal communication in Foundry messages. In a dispute, chats from WhatsApp or other platforms are not
+            accepted as communication evidence.
+          </p>
+          <Link className="link-arrow" href="/terms">
+            Read the Terms &amp; Conditions <ArrowRight />
+          </Link>
+        </section>
       </main>
       <footer>
         <div className="shell footer-row">
@@ -201,6 +212,7 @@ export function LandingPage() {
           <a href="#how">How it works</a>
           <a href="#faq">FAQ</a>
           <Link href="/about">About</Link>
+          <Link href="/terms">Terms &amp; Conditions</Link>
           <Link href="/sign-up">Join us</Link>
         </div>
       </footer>

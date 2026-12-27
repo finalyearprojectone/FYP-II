@@ -222,7 +222,8 @@ export function renderInline(text: string, depth = 0): ReactNode[] {
     else if (name === 'italic') nodes.push(<em key={k}>{renderInline(match[1] ?? match[2], depth + 1)}</em>)
     else if (name === 'break') nodes.push(<br key={k} />)
     else {
-      const href = safeInternalPath(match[2])
+      // Models sometimes escape the slashes ("\/projects\/…"), as Markdown allows. The safety check sees the final path.
+      const href = safeInternalPath(match[2].replace(/\\([!-/:-@[-`{-~])/g, '$1'))
       nodes.push(
         href ? (
           <Link key={k} href={href} className="assistant-link">

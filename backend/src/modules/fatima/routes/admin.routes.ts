@@ -1,5 +1,6 @@
 import { lockThread, threadChanged, updateVisibility } from '../../rabia/services/challenges.service.js'
 import { notify } from '../services/notifications.service.js'
+import { openToPublic } from '../../laiba/services/project-lock.service.js'
 import { Router } from 'express'
 import { z } from 'zod'
 import { prisma } from '../../../database/prisma.js'
@@ -22,7 +23,7 @@ adminRoutes.use(requireAuth, requireRole('ADMIN'))
 adminRoutes.get('/activity', asyncHandler(async (_req, res) => {
   const data = await prisma.$queryRaw<{ kind: string; total: number }[]>`
     SELECT split_part(id, ':', 1) AS kind, count(DISTINCT split_part(id, ':', 2))::int AS total
-    FROM "Notification" WHERE id LIKE '%:%:%' AND "createdAt" >= now() - interval '7 days'
+    FROM "Notification" WHERE id LIKE '%:%:%' AND "createdAt" >= (now() AT TIME ZONE 'UTC') - interval '7 days'
     GROUP BY 1 ORDER BY total DESC, kind`
   res.json({ data })
 }))
@@ -99,7 +100,7 @@ adminRoutes.patch(
       if (before.status !== status) {
         await notify(tx, { kind: 'review', event: updated.id + updated.updatedAt.toISOString(), to: [updated.ownerId],
           title: 'Project ' + status.toLowerCase() + ': ' + updated.title, href: '/projects/' + updated.id + '?mine=1' })
-        if (status === 'APPROVED' && await tx.user.count({ where: { id: updated.ownerId, isSuspended: false } }))
+        if (status === 'APPROVED' && await tx.project.count({ where: { id: updated.id, owner: { isSuspended: false }, ...openToPublic } }))
           await notify(tx, { kind: 'project', event: updated.id, to: 'all', except: [updated.ownerId],
             title: 'New marketplace project · ' + updated.title, href: '/projects/' + updated.id })
       }
