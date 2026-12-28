@@ -80,6 +80,7 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     assert.equal(response.status, expected, method + ' ' + path + ' ' + (payload.error?.message ?? ''))
     assert.doesNotMatch(JSON.stringify(payload), /passwordHash|foundry_session|"password":/)
     return {
+      error: payload.error,
       data: payload.data,
       pagination: payload.pagination,
       cookie: response.headers.get('set-cookie')?.split(';')[0],
@@ -101,7 +102,10 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
     assert.equal(await prisma.user.count({ where: { email } }), 0)
     const code = await received()
     assert.ok(!JSON.stringify(data).includes(code))
-    await call('auth/verify', null, 'POST', { ...data, code }, 201)
+    const verified = await call('auth/verify', null, 'POST', { ...data, code }, 201)
+    assert.equal(verified.data.role, input.role)
+    assert.match(verified.cookie, /^foundry_session=/)
+    await call('auth/session', verified)
     await call('auth/verify', null, 'POST', { ...data, code }, 410)
     const result = await call('auth/login', null, 'POST', { email, password: input.password })
     assert.match(result.headers.get('set-cookie'), /HttpOnly/i)
@@ -490,9 +494,12 @@ test('Fatima REST integration with PostgreSQL', async (t) => {
   await t.test('recovery requires email, consumes reset cookie and revokes prior sessions', async () => {
     const email = buyer.email
     const start = async (email) => (await call('auth/forgot-password', null, 'POST', { email }, 202)).data
-    const unknown = await start('absent@example.test')
+    for (const address of ['invalid', 'absent@example.test']) {
+      const result = await call('auth/forgot-password', null, 'POST', { email: address }, 400)
+      assert.equal(result.error.message, 'Please enter a correct email address.')
+      assert.equal(result.data, undefined)
+    }
     const flow = await start(email)
-    assert.equal(unknown.message, flow.message)
     const code = await received()
     const proof = { flowId: flow.flowId, purpose: 'RECOVERY', code }
     const wrong = String((Number(code) + 1) % 1000000).padStart(6, '0')

@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import {
   account,
   begin,
   duplicate,
+  invalidRecoveryEmail,
   failure,
   resend,
   reset,
@@ -60,6 +60,8 @@ authRoutes.post(
 authRoutes.post(
   ['/register', '/forgot-password', '/resend'],
   asyncHandler(async (req, _res, next) => {
+    if (req.path === '/forgot-password' && !emailInput.safeParse(req.body).success)
+      throw failure(400, invalidRecoveryEmail)
     // Apply one hourly budget across new codes and resends for the address.
     const email =
       req.path === '/resend'
@@ -98,16 +100,7 @@ authRoutes.post(
   '/forgot-password',
   asyncHandler(async (req, res) => {
     const { email } = emailInput.parse(req.body)
-    const flow = await begin(email).catch(() => {
-      console.error('[auth] Recovery request could not be queued')
-      return { purpose: 'RECOVERY', flowId: randomUUID() }
-    })
-    res.status(202).json({
-      data: {
-        ...flow,
-        message: 'If an account exists with this email address, a verification code will be sent.',
-      },
-    })
+    res.status(202).json({ data: await begin(email) })
   }),
 )
 authRoutes.post(
@@ -122,9 +115,13 @@ authRoutes.post(
   '/verify',
   asyncHandler(async (req, res) => {
     const { code, ...flow } = codeInput.parse(req.body)
-    const token = await verify(flow, code)
-    if (token) res.cookie('foundry_reset', token, { ...cookieOptions, maxAge: 600000 })
-    res.status(token ? 200 : 201).json({ data: { verified: true } })
+    const result = await verify(flow, code)
+    if (result.registered) {
+      issueSessionCookie(res, result.registered)
+      return res.status(201).json({ data: { verified: true, role: result.registered.role } })
+    }
+    res.cookie('foundry_reset', result.token, { ...cookieOptions, maxAge: 600000 })
+    return res.json({ data: { verified: true } })
   }),
 )
 authRoutes.post(

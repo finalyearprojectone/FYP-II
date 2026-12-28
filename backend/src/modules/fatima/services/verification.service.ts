@@ -7,6 +7,7 @@ import { hashPassword } from './password.service.js'
 
 export const duplicate =
   'An account already exists with this email address. Please sign in or reset your password.'
+export const invalidRecoveryEmail = 'Please enter a correct email address.'
 const invalid = 'Invalid verification code. Please try again.'
 const expired = 'Your verification code has expired.'
 const locked = 'Too many incorrect attempts. Request a new code.'
@@ -50,7 +51,7 @@ export async function begin(email: string, pending?: Pending) {
   const flow = { purpose, flowId: randomUUID() }
   const user = await account(email)
   if (pending && user) throw failure(409, duplicate)
-  if (!pending && (!user || user.isSuspended)) return flow
+  if (!pending && (!user || user.isSuspended)) throw failure(400, invalidRecoveryEmail)
   const otp = issue(flow)
   const fields = { ...flow, ...otp.fields, email, ...pending, userId: user?.id, resetDigest: null }
   const previous = await prisma.emailChallenge.findUnique({ where: { email_purpose: { email, purpose } } })
@@ -59,13 +60,9 @@ export async function begin(email: string, pending?: Pending) {
       where: { flowId: previous.flowId, sentAt: { lte: new Date(Date.now() - minute) } },
       data: fields,
     })
-    if (!changed.count) {
-      if (pending) throw failure(429, cooldown)
-      return previous.resetDigest ? flow : { purpose, flowId: previous.flowId }
-    }
+    if (!changed.count) throw failure(429, cooldown)
   } else await prisma.emailChallenge.create({ data: fields })
-  if (pending) await send(flow, email, otp)
-  else void send(flow, email, otp).catch(() => console.error('[auth] Recovery email delivery failed'))
+  await send(flow, email, otp)
   return flow
 }
 export async function resend(flow: Flow) {
@@ -115,7 +112,7 @@ export async function verify(flow: Flow, code: string) {
       await notify(tx, { kind: 'registration', event: registered.id, to: 'admins',
         title: 'New registration · ' + registered.name, href: '/admin#Members' })
       await tx.emailChallenge.delete({ where })
-      return { registered: true }
+      return { registered }
     }
     const token = randomBytes(32).toString('hex')
     await tx.emailChallenge.update({
@@ -126,7 +123,7 @@ export async function verify(flow: Flow, code: string) {
   })
   if (outcome.error)
     throw failure(outcome.error === expired ? 410 : outcome.error === locked ? 429 : 400, outcome.error)
-  return outcome.token
+  return outcome
 }
 export async function reset(token: unknown, password: string) {
   const denied = failure(403, 'Reset authorization is missing or expired. Request a new code.')

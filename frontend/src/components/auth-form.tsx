@@ -110,7 +110,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           </h2>
           <Launch />
         </aside>
-        <form className="auth-card" onSubmit={submit} method="post">
+        <form noValidate={forgot} className="auth-card" onSubmit={submit} method="post">
           <span className="section-kicker">
             {signup ? 'Join the community' : mode === 'login' ? 'Welcome back' : 'Account recovery'}
           </span>
@@ -143,7 +143,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 />
               </label>
               <div id="email-status" className="inline-status" aria-live="polite">
-                {email && !valid && 'Enter a valid email address.'}
+                {email && !valid && (forgot ? 'Please enter a correct email address.' : 'Enter a valid email address.')}
                 {signup && state === 'checking' && (
                   <span>
                     <LoaderCircle className="spin" /> Checking email…
