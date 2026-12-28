@@ -38,12 +38,14 @@ export function invalidate(userId: string) {
 }
 
 export function subscribe(res: Response, user: { id: string; role: string }) {
+  // The client may have disconnected while authentication was pending.
+  if (res.destroyed || res.writableEnded) return
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' })
   res.write('retry: 2500\n\n')
   streams.set(res, user)
   const pulse = setInterval(() => res.write(': heartbeat\n\n'), 20000)
-  // Bound idle connections and periodically renew authentication.
-  const renew = setTimeout(() => res.end(), 300000)
+  // Leave a minute for authentication, proxy overhead and shutdown on a 300s runtime.
+  const renew = setTimeout(() => res.end(), 240_000)
   res.once('close', () => {
     streams.delete(res)
     clearInterval(pulse)
